@@ -1,0 +1,29 @@
+# ---------------------- Build output ----------------------
+# Maven build files (backend)
+backend/target/
+
+# React build files (frontend)
+frontend/dist/
+frontend/.vite/
+
+# ---------------------- Dependencies ----------------------
+frontend/node_modules/
+
+# ---------------------- IDE files ----------------------
+.idea/
+.vscode/
+*.iml
+
+# ---------------------- Environment files ----------------------
+.env
+.env.*
+
+# Local database credentials. Do not commit this file.
+backend/src/main/resources/application.properties
+
+# ---------------------- Log files ----------------------
+*.log
+
+# ---------------------- Operating system files ----------------------
+Thumbs.db
+.DS_Store
