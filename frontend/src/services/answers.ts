@@ -9,6 +9,9 @@ export interface Answer {
   accepted: boolean
   authorId: number
   authorName: string
+  upvotes: number
+  downvotes: number
+  userVote: number
 }
 
 /** GET /api/questions/{questionId}/answers, oldest first. */

@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.knowledgecircle.dto.FollowResponse;
 import com.knowledgecircle.dto.QuestionRequest;
 import com.knowledgecircle.dto.QuestionResponse;
 import com.knowledgecircle.entity.User;
@@ -44,16 +46,31 @@ public class QuestionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(question);
     }
 
-    /** 200 with all questions, newest first. 401 when not logged in. */
+    /**
+     * 200 with questions, newest first by default. 401 when not logged in.
+     * search matches keywords in the title and content. sort is "newest" or "oldest".
+     */
     @GetMapping
-    public ResponseEntity<List<QuestionResponse>> list() {
-        return ResponseEntity.ok(questionService.findAll());
+    public ResponseEntity<List<QuestionResponse>> list(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String sort,
+            Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.findAll(user, search, sort));
+    }
+
+    /** 200 with the questions the logged-in user follows. 401 when not logged in. */
+    @GetMapping("/following")
+    public ResponseEntity<List<QuestionResponse>> following(Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.findFollowed(user));
     }
 
     /** 200 with one question. 404 when the id does not exist. 401 when not logged in. */
     @GetMapping("/{id}")
-    public ResponseEntity<QuestionResponse> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(questionService.findById(id));
+    public ResponseEntity<QuestionResponse> getById(@PathVariable Long id, Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.findById(id, user));
     }
 
     /** 200 with the updated question. 400 for bad input. 403 for another user. 404 when missing. */
@@ -63,6 +80,20 @@ public class QuestionController {
                                                    Authentication authentication) {
         User user = (User) authentication.getPrincipal();
         return ResponseEntity.ok(questionService.update(id, request, user));
+    }
+
+    /** 200 with following=true. A second follow does not add another row. 404 when missing. */
+    @PostMapping("/{id}/follow")
+    public ResponseEntity<FollowResponse> follow(@PathVariable Long id, Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.follow(id, user));
+    }
+
+    /** 200 with following=false. 404 when missing. */
+    @DeleteMapping("/{id}/follow")
+    public ResponseEntity<FollowResponse> unfollow(@PathVariable Long id, Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.unfollow(id, user));
     }
 
     /** 204 when deleted. 403 for another user. 404 when missing. */

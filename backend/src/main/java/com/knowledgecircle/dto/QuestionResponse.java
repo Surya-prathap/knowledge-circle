@@ -13,5 +13,9 @@ public record QuestionResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         Long authorId,
-        String authorName) {
+        String authorName,
+        long upvotes,
+        long downvotes,
+        int userVote,
+        boolean following) {
 }

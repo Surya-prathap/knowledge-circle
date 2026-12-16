@@ -5,12 +5,18 @@ import type { UserProfile } from '../services/auth'
 import {
   createQuestion,
   deleteQuestion,
+  followQuestion,
   getQuestion,
+  listFollowedQuestions,
   listQuestions,
+  unfollowQuestion,
   updateQuestion,
 } from '../services/questions'
-import type { Question } from '../services/questions'
+import type { Question, QuestionSort } from '../services/questions'
+import type { VoteSummary } from '../services/votes'
 import Answers from './Answers'
+import VoteButtons from './VoteButtons'
+import Comments from './Comments'
 import './Questions.css'
 import './Auth.css'
 
@@ -38,6 +44,11 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [questions, setQuestions] = useState<Question[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState('')
+  const [view, setView] = useState<'all' | 'following'>('all')
+  const [followBusy, setFollowBusy] = useState(false)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<QuestionSort>('newest')
 
   // Create form
   const [title, setTitle] = useState('')
@@ -64,17 +75,35 @@ function Questions({ user, onLogout }: QuestionsProps) {
     setListLoading(true)
     setListError('')
     try {
-      setQuestions(await listQuestions())
+      setQuestions(await listQuestions(search, sort))
     } catch (err) {
       setListError(getErrorMessage(err, 'Could not load questions.'))
+    } finally {
+      setListLoading(false)
+    }
+  }, [search, sort])
+
+  const loadFollowed = useCallback(async () => {
+    setListLoading(true)
+    setListError('')
+    try {
+      setQuestions(await listFollowedQuestions())
+    } catch (err) {
+      setListError(getErrorMessage(err, 'Could not load followed questions.'))
     } finally {
       setListLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void loadQuestions()
-  }, [loadQuestions])
+    if (view === 'all') void loadQuestions()
+    else void loadFollowed()
+  }, [view, loadQuestions, loadFollowed])
+
+  async function reloadCurrentList() {
+    if (view === 'all') await loadQuestions()
+    else await loadFollowed()
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -92,7 +121,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
       setTitle('')
       setContent('')
       setCreateSuccess('Question posted.')
-      await loadQuestions()
+      if (view === 'all') await loadQuestions()
     } catch (err) {
       setCreateError(getErrorMessage(err, 'Could not create the question.'))
     } finally {
@@ -150,7 +179,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
       setSelected(updated)
       setEditing(false)
       setDetailNotice('Question updated.')
-      void loadQuestions()
+      void reloadCurrentList()
     } catch (err) {
       setEditError(getErrorMessage(err, 'Could not update the question.'))
     } finally {
@@ -166,12 +195,59 @@ function Questions({ user, onLogout }: QuestionsProps) {
     try {
       await deleteQuestion(question.id)
       closeQuestion()
-      await loadQuestions()
+      await reloadCurrentList()
     } catch (err) {
       setDetailError(getErrorMessage(err, 'Could not delete the question.'))
     } finally {
       setDeleting(false)
     }
+  }
+
+  async function handleToggleFollow() {
+    if (!selected) return
+    setFollowBusy(true)
+    setDetailError('')
+    setDetailNotice('')
+    try {
+      const result = selected.following
+        ? await unfollowQuestion(selected.id)
+        : await followQuestion(selected.id)
+      setSelected((prev) => (prev ? { ...prev, following: result.following } : prev))
+      setQuestions((prev) =>
+        prev.map((question) =>
+          question.id === selected.id
+            ? { ...question, following: result.following }
+            : question,
+        ),
+      )
+      setDetailNotice(result.following ? 'Question followed.' : 'Question unfollowed.')
+      if (view === 'following' && !result.following) {
+        await loadFollowed()
+      }
+    } catch (err) {
+      setDetailError(getErrorMessage(err, 'Could not change the follow state.'))
+    } finally {
+      setFollowBusy(false)
+    }
+  }
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSearch(searchInput.trim())
+  }
+
+  function clearSearch() {
+    setSearchInput('')
+    setSearch('')
+  }
+
+  function handleQuestionVoteUpdated(summary: VoteSummary) {
+    setSelected((prev) => (prev ? { ...prev, ...summary } : prev))
+    setQuestions((prev) =>
+      prev.map((question) =>
+        question.id === selected?.id ? { ...question, ...summary } : question,
+      ),
+    )
   }
 
   const isOwner = selected !== null && selected.authorId === user.id
@@ -252,6 +328,28 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </p>
                 <p className="q-content">{selected.content}</p>
 
+                <VoteButtons
+                  target="question"
+                  targetId={selected.id}
+                  upvotes={selected.upvotes}
+                  downvotes={selected.downvotes}
+                  userVote={selected.userVote}
+                  disabled={isOwner}
+                  disabledText="You cannot vote on your own question."
+                  onUpdated={handleQuestionVoteUpdated}
+                />
+
+                <div className="q-actions q-actions--tight">
+                  <button
+                    className={`q-btn ${selected.following ? 'q-btn--plain' : 'q-btn--primary'}`}
+                    type="button"
+                    onClick={handleToggleFollow}
+                    disabled={followBusy}
+                  >
+                    {followBusy ? 'Saving...' : selected.following ? 'Unfollow' : 'Follow'}
+                  </button>
+                </div>
+
                 {isOwner && (
                   <div className="q-actions q-gap">
                     <button
@@ -274,6 +372,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 )}
 
                 <Answers questionId={selected.id} questionOwnerId={selected.authorId} user={user} />
+                <Comments questionId={selected.id} user={user} />
               </>
             )}
           </section>
@@ -321,10 +420,60 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
             <section className="q-gap">
               <h2 className="q-heading">Questions</h2>
+              {view === 'all' && (
+                <form className="q-search" onSubmit={handleSearch}>
+                  <input
+                    className="field-input q-search-input"
+                    aria-label="Search questions"
+                    placeholder="Search by title or content"
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                  />
+                  <select
+                    className="field-input q-search-sort"
+                    aria-label="Sort questions"
+                    value={sort}
+                    onChange={(event) => setSort(event.target.value as QuestionSort)}
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                  </select>
+                  <button className="q-btn q-btn--primary" type="submit">
+                    Search
+                  </button>
+                  {search !== '' && (
+                    <button className="q-btn q-btn--plain" type="button" onClick={clearSearch}>
+                      Clear
+                    </button>
+                  )}
+                </form>
+              )}
+              <div className="q-tabs">
+                <button
+                  className={`q-btn ${view === 'all' ? 'q-btn--primary' : 'q-btn--plain'}`}
+                  type="button"
+                  onClick={() => setView('all')}
+                >
+                  All Questions
+                </button>
+                <button
+                  className={`q-btn ${view === 'following' ? 'q-btn--primary' : 'q-btn--plain'}`}
+                  type="button"
+                  onClick={() => setView('following')}
+                >
+                  Followed Questions
+                </button>
+              </div>
               {listLoading && <p>Loading questions...</p>}
               {listError && <p className="banner banner--error">{listError}</p>}
               {!listLoading && !listError && questions.length === 0 && (
-                <p className="q-empty">No questions yet. Ask the first one.</p>
+                <p className="q-empty">
+                  {view === 'following'
+                    ? 'You do not follow any questions yet.'
+                    : search !== ''
+                      ? 'No questions match your search.'
+                      : 'No questions yet. Ask the first one.'}
+                </p>
               )}
               <ul className="q-list">
                 {questions.map((question) => (
@@ -338,7 +487,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     </button>
                     <p className="q-preview">{preview(question.content)}</p>
                     <p className="q-meta">
-                      By {question.authorName} · {formatDate(question.createdAt)}
+                      By {question.authorName} · {formatDate(question.createdAt)} · ▲{' '}
+                      {question.upvotes} · ▼ {question.downvotes}
                     </p>
                   </li>
                 ))}

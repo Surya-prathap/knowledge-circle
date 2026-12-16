@@ -45,8 +45,10 @@ public class AnswerController {
 
     /** 200 with the answers of a question, oldest first. 404 when the question is missing. */
     @GetMapping("/api/questions/{questionId}/answers")
-    public ResponseEntity<List<AnswerResponse>> list(@PathVariable Long questionId) {
-        return ResponseEntity.ok(answerService.findByQuestion(questionId));
+    public ResponseEntity<List<AnswerResponse>> list(@PathVariable Long questionId,
+                                                     Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(answerService.findByQuestion(questionId, user));
     }
 
     /** 200 with the updated answer. 400 for bad input. 403 for another user. 404 when missing. */

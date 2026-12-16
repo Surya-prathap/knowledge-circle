@@ -11,6 +11,8 @@ import {
   updateAnswer,
 } from '../services/answers'
 import type { Answer } from '../services/answers'
+import type { VoteSummary } from '../services/votes'
+import VoteButtons from './VoteButtons'
 import './Questions.css'
 
 interface AnswersProps {
@@ -158,6 +160,12 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
     }
   }
 
+  function handleVoteUpdated(answerId: number, summary: VoteSummary) {
+    setAnswers((prev) =>
+      prev.map((answer) => (answer.id === answerId ? { ...answer, ...summary } : answer)),
+    )
+  }
+
   async function handleDelete(answerId: number) {
     if (!window.confirm('Delete this answer? This cannot be undone.')) return
 
@@ -237,6 +245,16 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
                       ` · Edited ${formatDate(answer.updatedAt)}`}
                   </p>
                   <p className="q-content q-content--tight">{answer.content}</p>
+                  <VoteButtons
+                    target="answer"
+                    targetId={answer.id}
+                    upvotes={answer.upvotes}
+                    downvotes={answer.downvotes}
+                    userVote={answer.userVote}
+                    disabled={answer.authorId === user.id}
+                    disabledText="You cannot vote on your own answer."
+                    onUpdated={(summary) => handleVoteUpdated(answer.id, summary)}
+                  />
                   {answer.authorId === user.id && (
                     <div className="q-actions q-actions--tight">
                       <button

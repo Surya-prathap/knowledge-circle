@@ -55,6 +55,36 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
     }
 
+    /** 404: the comment id does not exist. */
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleCommentNotFound(CommentNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 403: the user is not the author of the comment. */
+    @ExceptionHandler(CommentForbiddenException.class)
+    public ResponseEntity<Map<String, String>> handleCommentForbidden(CommentForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 400: a reply cannot be added to another reply. */
+    @ExceptionHandler(CommentReplyNotAllowedException.class)
+    public ResponseEntity<Map<String, String>> handleCommentReplyNotAllowed(CommentReplyNotAllowedException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 400: the vote value is not 1 or -1. */
+    @ExceptionHandler(InvalidVoteException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidVote(InvalidVoteException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 403: the user tried to vote on their own content. */
+    @ExceptionHandler(VoteForbiddenException.class)
+    public ResponseEntity<Map<String, String>> handleVoteForbidden(VoteForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+    }
+
     /** 401: wrong email or wrong password. */
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException ex) {

@@ -13,5 +13,8 @@ public record AnswerResponse(
         LocalDateTime updatedAt,
         boolean accepted,
         Long authorId,
-        String authorName) {
+        String authorName,
+        long upvotes,
+        long downvotes,
+        int userVote) {
 }

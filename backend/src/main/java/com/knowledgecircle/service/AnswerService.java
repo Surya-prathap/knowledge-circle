@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.knowledgecircle.dto.AnswerRequest;
 import com.knowledgecircle.dto.AnswerResponse;
+import com.knowledgecircle.dto.VoteResponse;
 import com.knowledgecircle.entity.Answer;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.User;
@@ -16,6 +17,7 @@ import com.knowledgecircle.exception.QuestionForbiddenException;
 import com.knowledgecircle.exception.QuestionNotFoundException;
 import com.knowledgecircle.repository.AnswerRepository;
 import com.knowledgecircle.repository.QuestionRepository;
+import com.knowledgecircle.repository.VoteRepository;
 
 /**
  * Answer logic.
@@ -26,10 +28,17 @@ public class AnswerService {
 
     private final AnswerRepository answerRepository;
     private final QuestionRepository questionRepository;
+    private final VoteRepository voteRepository;
+    private final VoteService voteService;
 
-    public AnswerService(AnswerRepository answerRepository, QuestionRepository questionRepository) {
+    public AnswerService(AnswerRepository answerRepository,
+                         QuestionRepository questionRepository,
+                         VoteRepository voteRepository,
+                         VoteService voteService) {
         this.answerRepository = answerRepository;
         this.questionRepository = questionRepository;
+        this.voteRepository = voteRepository;
+        this.voteService = voteService;
     }
 
     @Transactional
@@ -40,18 +49,18 @@ public class AnswerService {
         Answer answer = new Answer(request.content().trim(), author, question);
         Answer saved = answerRepository.save(answer);
 
-        return toResponse(saved);
+        return toResponse(saved, author);
     }
 
     @Transactional(readOnly = true)
-    public List<AnswerResponse> findByQuestion(Long questionId) {
+    public List<AnswerResponse> findByQuestion(Long questionId, User viewer) {
         if (!questionRepository.existsById(questionId)) {
             throw new QuestionNotFoundException(questionId);
         }
 
         return answerRepository.findByQuestionIdOrderByCreatedAtAsc(questionId)
                 .stream()
-                .map(this::toResponse)
+                .map(answer -> toResponse(answer, viewer))
                 .toList();
     }
 
@@ -64,12 +73,13 @@ public class AnswerService {
         // Flush now so @PreUpdate fills updatedAt before the response is built.
         Answer saved = answerRepository.saveAndFlush(answer);
 
-        return toResponse(saved);
+        return toResponse(saved, user);
     }
 
     @Transactional
     public void delete(Long answerId, User user) {
         Answer answer = findOwned(answerId, user);
+        voteRepository.deleteByAnswerId(answerId);
         answerRepository.delete(answer);
     }
 
@@ -99,7 +109,7 @@ public class AnswerService {
 
         Answer accepted = answerRepository.findById(answerId)
                 .orElseThrow(() -> new AnswerNotFoundException(answerId));
-        return toResponse(accepted);
+        return toResponse(accepted, user);
     }
 
     /** Removes the accepted status from an answer. Only the question owner can do this. */
@@ -123,7 +133,7 @@ public class AnswerService {
 
         Answer updated = answerRepository.findById(answerId)
                 .orElseThrow(() -> new AnswerNotFoundException(answerId));
-        return toResponse(updated);
+        return toResponse(updated, user);
     }
 
     /** Loads the answer, or fails with 404 (missing) or 403 (not the author). */
@@ -138,8 +148,9 @@ public class AnswerService {
         return answer;
     }
 
-    private AnswerResponse toResponse(Answer answer) {
+    private AnswerResponse toResponse(Answer answer, User viewer) {
         User author = answer.getUser();
+        VoteResponse votes = voteService.answerVoteResponse(answer.getId(), viewer);
         return new AnswerResponse(
                 answer.getId(),
                 answer.getContent(),
@@ -147,6 +158,9 @@ public class AnswerService {
                 answer.getUpdatedAt(),
                 answer.isAccepted(),
                 author.getId(),
-                author.getName());
+                author.getName(),
+                votes.upvotes(),
+                votes.downvotes(),
+                votes.userVote());
     }
 }
