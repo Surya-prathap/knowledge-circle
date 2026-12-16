@@ -13,4 +13,6 @@ import com.knowledgecircle.entity.Question;
 public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByUserId(Long userId);
+
+    List<Question> findAllByOrderByCreatedAtDesc();
 }

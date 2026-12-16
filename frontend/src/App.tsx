@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Login from './pages/Login'
-import Profile from './pages/Profile'
+import Questions from './pages/Questions'
 import Register from './pages/Register'
 import './pages/Auth.css'
 import { clearToken, getToken } from './services/api'
@@ -10,8 +10,8 @@ import type { UserProfile } from './services/auth'
 type Screen = 'login' | 'register'
 
 /**
- * Phase 2: three screens, no router.
- * No token means login. A token means the profile of that user.
+ * No router: login, register, or the questions screen.
+ * No token means login. A token means the questions screen.
  */
 function App() {
   const [screen, setScreen] = useState<Screen>('login')
@@ -66,7 +66,7 @@ function App() {
   }
 
   if (user) {
-    return <Profile user={user} onLogout={handleLogout} />
+    return <Questions user={user} onLogout={handleLogout} />
   }
 
   if (screen === 'register') {

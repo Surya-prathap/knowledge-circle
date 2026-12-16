@@ -31,6 +31,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
     }
 
+    /** 404: the question id does not exist. */
+    @ExceptionHandler(QuestionNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleQuestionNotFound(QuestionNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 403: the user is not the author of the question. */
+    @ExceptionHandler(QuestionForbiddenException.class)
+    public ResponseEntity<Map<String, String>> handleQuestionForbidden(QuestionForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+    }
+
     /** 401: wrong email or wrong password. */
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Map<String, String>> handleInvalidCredentials(InvalidCredentialsException ex) {
