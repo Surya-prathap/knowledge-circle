@@ -10,6 +10,7 @@ import {
   updateQuestion,
 } from '../services/questions'
 import type { Question } from '../services/questions'
+import Answers from './Answers'
 import './Questions.css'
 import './Auth.css'
 
@@ -271,6 +272,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     </button>
                   </div>
                 )}
+
+                <Answers questionId={selected.id} questionOwnerId={selected.authorId} user={user} />
               </>
             )}
           </section>
