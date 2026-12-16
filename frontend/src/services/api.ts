@@ -7,6 +7,23 @@ import axios from 'axios'
 export const API_BASE_URL = 'http://localhost:8080/api'
 
 /**
+ * Key used in sessionStorage. The token lives while the tab is open.
+ */
+const TOKEN_KEY = 'kc_access_token'
+
+export function getToken(): string | null {
+  return sessionStorage.getItem(TOKEN_KEY)
+}
+
+export function saveToken(token: string): void {
+  sessionStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearToken(): void {
+  sessionStorage.removeItem(TOKEN_KEY)
+}
+
+/**
  * One shared Axios instance for the whole app.
  * timeout: stop waiting after 5 seconds, so the page does not hang.
  */
@@ -16,6 +33,18 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+})
+
+/**
+ * Adds "Authorization: Bearer <token>" to every request when a token is stored.
+ * The backend JWT filter reads this header.
+ */
+api.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
 })
 
 /** Shape of the JSON that GET /api/health returns. */
