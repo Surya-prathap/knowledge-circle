@@ -4,15 +4,14 @@ import { getErrorMessage } from '../services/auth'
 import type { UserProfile } from '../services/auth'
 import { createComment, deleteComment, listComments, updateComment } from '../services/comments'
 import type { Comment } from '../services/comments'
+import ConfirmDialog from '../components/ConfirmDialog'
+import Icon from '../components/Icon'
+import { formatDate, initials } from '../utils/format'
 import './Questions.css'
 
 interface CommentsProps {
   questionId: number
   user: UserProfile
-}
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString()
 }
 
 /**
@@ -43,6 +42,7 @@ function Comments({ questionId, user }: CommentsProps) {
   const [editError, setEditError] = useState('')
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [confirmComment, setConfirmComment] = useState<Comment | null>(null)
 
   const loadComments = useCallback(async () => {
     setLoading(true)
@@ -65,6 +65,7 @@ function Comments({ questionId, user }: CommentsProps) {
     setReplyError('')
     setEditingId(null)
     setEditError('')
+    setConfirmComment(null)
     void loadComments()
   }, [loadComments])
 
@@ -155,12 +156,6 @@ function Comments({ questionId, user }: CommentsProps) {
   }
 
   async function handleDelete(comment: Comment) {
-    const hasReplies = comment.parentId === null
-    const message = hasReplies
-      ? 'Delete this comment and its replies? This cannot be undone.'
-      : 'Delete this reply? This cannot be undone.'
-    if (!window.confirm(message)) return
-
     setDeletingId(comment.id)
     setError('')
     setNotice('')
@@ -177,28 +172,46 @@ function Comments({ questionId, user }: CommentsProps) {
     }
   }
 
+  function handleConfirmDelete() {
+    if (!confirmComment) return
+    const target = confirmComment
+    setConfirmComment(null)
+    void handleDelete(target)
+  }
+
+  const isComment = confirmComment !== null && confirmComment.parentId === null
+
   function renderEditForm(comment: Comment, label: string) {
     return (
-      <form className="form" onSubmit={(event) => handleEdit(event, comment)} noValidate>
-        {editError && <p className="banner banner--error">{editError}</p>}
+      <form
+        className="cm-inline-form"
+        onSubmit={(event) => handleEdit(event, comment)}
+        noValidate
+      >
+        {editError && (
+          <p className="banner banner--error" role="alert">
+            <Icon name="alert" size={15} />
+            <span>{editError}</span>
+          </p>
+        )}
         <div className="field">
           <label className="field-label" htmlFor={`comment-edit-${comment.id}`}>
             {label}
           </label>
           <textarea
             id={`comment-edit-${comment.id}`}
-            className="field-input q-textarea"
+            className="field-input cm-textarea"
             rows={3}
             value={editContent}
             onChange={(event) => setEditContent(event.target.value)}
           />
         </div>
-        <div className="q-actions q-actions--tight">
-          <button className="q-btn q-btn--primary" type="submit" disabled={saving}>
+        <div className="cm-inline-actions">
+          <button className="btn btn--primary btn--sm" type="submit" disabled={saving}>
             {saving ? 'Saving...' : 'Save changes'}
           </button>
           <button
-            className="q-btn q-btn--plain"
+            className="btn btn--ghost btn--sm"
             type="button"
             disabled={saving}
             onClick={() => setEditingId(null)}
@@ -213,130 +226,184 @@ function Comments({ questionId, user }: CommentsProps) {
   function renderOwnActions(comment: Comment, busy: boolean) {
     if (comment.authorId !== user.id) return null
     return (
-      <div className="q-actions q-actions--tight">
+      <>
         <button
-          className="q-btn q-btn--primary"
+          className="cm-action"
           type="button"
           onClick={() => startEdit(comment)}
           disabled={busy}
         >
+          <Icon name="pencil" size={13} />
           Edit
         </button>
         <button
-          className="q-btn q-btn--danger"
+          className="cm-action cm-action--danger"
           type="button"
-          onClick={() => handleDelete(comment)}
+          onClick={() => setConfirmComment(comment)}
           disabled={busy}
         >
+          <Icon name="trash" size={13} />
           {deletingId === comment.id ? 'Deleting...' : 'Delete'}
         </button>
-      </div>
+      </>
     )
   }
 
   const topLevel = comments.filter((comment) => comment.parentId === null)
 
   return (
-    <section className="q-gap">
-      <h3 className="q-heading">Comments</h3>
+    <section className="q-section q-section--comments">
+      <div className="q-section__head">
+        <h3 className="q-section__title">Comments</h3>
+        {!loading && <span className="q-count">{topLevel.length}</span>}
+      </div>
 
-      {notice && <p className="banner banner--success">{notice}</p>}
-      {error && <p className="banner banner--error">{error}</p>}
+      {notice && (
+        <p className="banner banner--success q-gap-sm" role="status">
+          <Icon name="check-circle" size={16} />
+          <span>{notice}</span>
+        </p>
+      )}
+      {error && (
+        <p className="banner banner--error q-gap-sm" role="alert">
+          <Icon name="alert" size={16} />
+          <span>{error}</span>
+        </p>
+      )}
 
       {loading ? (
-        <p>Loading comments...</p>
+        <div className="loading-state" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Loading comments...
+        </div>
       ) : topLevel.length === 0 ? (
-        <p className="q-empty">No comments yet. Write the first one.</p>
+        <div className="empty-state">
+          <span className="empty-state__icon">
+            <Icon name="message" size={19} />
+          </span>
+          <p className="empty-state__title">No comments yet</p>
+          <p className="empty-state__text">Join the discussion. Write the first comment.</p>
+        </div>
       ) : (
-        <ul className="q-list">
+        <ul className="cm-list">
           {topLevel.map((comment) => {
             const replies = comments.filter((item) => item.parentId === comment.id)
             const busy = deletingId === comment.id
             return (
-              <li key={comment.id} className="q-card q-item">
+              <li key={comment.id} className="cm-item">
                 {editingId === comment.id ? (
                   renderEditForm(comment, 'Edit comment')
                 ) : (
-                  <>
-                    <p className="q-meta">
-                      By {comment.authorName} · {formatDate(comment.createdAt)}
-                      {comment.updatedAt !== comment.createdAt &&
-                        ` · Edited ${formatDate(comment.updatedAt)}`}
-                    </p>
-                    <p className="q-content q-content--tight">{comment.content}</p>
-                    <div className="q-actions q-actions--tight">
-                      <button
-                        className="q-btn q-btn--plain"
-                        type="button"
-                        onClick={() => startReply(comment.id)}
-                        disabled={busy || postingReply}
-                      >
-                        Reply
-                      </button>
-                    </div>
-                    {renderOwnActions(comment, busy || postingReply)}
-                  </>
-                )}
+                  <div className="cm-row">
+                    <span className="avatar avatar--sm" aria-hidden="true">
+                      {initials(comment.authorName)}
+                    </span>
+                    <div className="cm-content">
+                      <div className="cm-head">
+                        <span className="cm-author">{comment.authorName}</span>
+                        <span className="cm-meta">
+                          {formatDate(comment.createdAt)}
+                          {comment.updatedAt !== comment.createdAt &&
+                            ` · Edited ${formatDate(comment.updatedAt)}`}
+                        </span>
+                      </div>
+                      <p className="cm-body">{comment.content}</p>
+                      <div className="cm-actions">
+                        <button
+                          className="cm-action"
+                          type="button"
+                          onClick={() => startReply(comment.id)}
+                          disabled={busy || postingReply}
+                        >
+                          <Icon name="message" size={13} />
+                          Reply
+                        </button>
+                        {renderOwnActions(comment, busy || postingReply)}
+                      </div>
 
-                {replyToId === comment.id && (
-                  <form
-                    className="form q-gap"
-                    onSubmit={(event) => handleReply(event, comment.id)}
-                    noValidate
-                  >
-                    {replyError && <p className="banner banner--error">{replyError}</p>}
-                    <div className="field">
-                      <label className="field-label" htmlFor={`reply-content-${comment.id}`}>
-                        Reply to {comment.authorName}
-                      </label>
-                      <textarea
-                        id={`reply-content-${comment.id}`}
-                        className="field-input q-textarea"
-                        rows={3}
-                        placeholder="Write your reply"
-                        value={replyContent}
-                        onChange={(event) => setReplyContent(event.target.value)}
-                      />
-                    </div>
-                    <div className="q-actions q-actions--tight">
-                      <button className="q-btn q-btn--primary" type="submit" disabled={postingReply}>
-                        {postingReply ? 'Posting...' : 'Post Reply'}
-                      </button>
-                      <button
-                        className="q-btn q-btn--plain"
-                        type="button"
-                        disabled={postingReply}
-                        onClick={() => {
-                          setReplyToId(null)
-                          setReplyError('')
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {replies.length > 0 && (
-                  <ul className="q-replies">
-                    {replies.map((reply) => (
-                      <li key={reply.id} className="q-card q-reply">
-                        {editingId === reply.id ? (
-                          renderEditForm(reply, 'Edit reply')
-                        ) : (
-                          <>
-                            <p className="q-meta">
-                              By {reply.authorName} · {formatDate(reply.createdAt)}
-                              {reply.updatedAt !== reply.createdAt &&
-                                ` · Edited ${formatDate(reply.updatedAt)}`}
+                      {replyToId === comment.id && (
+                        <form
+                          className="cm-inline-form"
+                          onSubmit={(event) => handleReply(event, comment.id)}
+                          noValidate
+                        >
+                          {replyError && (
+                            <p className="banner banner--error" role="alert">
+                              <Icon name="alert" size={15} />
+                              <span>{replyError}</span>
                             </p>
-                            <p className="q-content q-content--tight">{reply.content}</p>
-                            {renderOwnActions(reply, deletingId === reply.id)}
-                          </>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                          )}
+                          <div className="field">
+                            <label className="field-label" htmlFor={`reply-content-${comment.id}`}>
+                              Reply to {comment.authorName}
+                            </label>
+                            <textarea
+                              id={`reply-content-${comment.id}`}
+                              className="field-input cm-textarea"
+                              rows={2}
+                              placeholder="Write your reply"
+                              value={replyContent}
+                              onChange={(event) => setReplyContent(event.target.value)}
+                            />
+                          </div>
+                          <div className="cm-inline-actions">
+                            <button
+                              className="btn btn--primary btn--sm"
+                              type="submit"
+                              disabled={postingReply}
+                            >
+                              {postingReply ? 'Posting...' : 'Post Reply'}
+                            </button>
+                            <button
+                              className="btn btn--ghost btn--sm"
+                              type="button"
+                              disabled={postingReply}
+                              onClick={() => {
+                                setReplyToId(null)
+                                setReplyError('')
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      {replies.length > 0 && (
+                        <ul className="cm-replies">
+                          {replies.map((reply) => (
+                            <li key={reply.id} className="cm-reply">
+                              {editingId === reply.id ? (
+                                renderEditForm(reply, 'Edit reply')
+                              ) : (
+                                <div className="cm-row">
+                                  <span className="cm-avatar" aria-hidden="true">
+                                    <span className="avatar avatar--sm">
+                                      {initials(reply.authorName)}
+                                    </span>
+                                  </span>
+                                  <div className="cm-content">
+                                    <div className="cm-head">
+                                      <span className="cm-author">{reply.authorName}</span>
+                                      <span className="cm-meta">
+                                        {formatDate(reply.createdAt)}
+                                        {reply.updatedAt !== reply.createdAt &&
+                                          ` · Edited ${formatDate(reply.updatedAt)}`}
+                                      </span>
+                                    </div>
+                                    <p className="cm-body">{reply.content}</p>
+                                    <div className="cm-actions">
+                                      {renderOwnActions(reply, deletingId === reply.id)}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
                 )}
               </li>
             )
@@ -344,9 +411,14 @@ function Comments({ questionId, user }: CommentsProps) {
         </ul>
       )}
 
-      <div className="q-card q-gap">
-        <h3 className="q-heading">Write a comment</h3>
-        {postError && <p className="banner banner--error">{postError}</p>}
+      <div className="composer">
+        <h3 className="composer__title">Write a comment</h3>
+        {postError && (
+          <p className="banner banner--error" role="alert">
+            <Icon name="alert" size={16} />
+            <span>{postError}</span>
+          </p>
+        )}
         <form className="form" onSubmit={handleCreate} noValidate>
           <div className="field">
             <label className="field-label" htmlFor="comment-content">
@@ -361,11 +433,28 @@ function Comments({ questionId, user }: CommentsProps) {
               onChange={(event) => setContent(event.target.value)}
             />
           </div>
-          <button className="q-btn q-btn--primary q-self-start" type="submit" disabled={posting}>
+          <button className="btn btn--accent btn--sm q-self-start" type="submit" disabled={posting}>
+            <Icon name="send" size={15} />
             {posting ? 'Posting...' : 'Post Comment'}
           </button>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirmComment !== null}
+        title={isComment ? 'Delete this comment and its replies?' : 'Delete this reply?'}
+        message="This action cannot be undone."
+        confirmLabel={
+          deletingId === confirmComment?.id
+            ? 'Deleting...'
+            : isComment
+              ? 'Delete comment'
+              : 'Delete reply'
+        }
+        busy={confirmComment !== null && deletingId === confirmComment.id}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmComment(null)}
+      />
     </section>
   )
 }

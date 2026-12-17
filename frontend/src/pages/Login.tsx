@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { clearToken } from '../services/api'
 import { fetchProfile, getErrorMessage, loginUser } from '../services/auth'
 import type { UserProfile } from '../services/auth'
+import AuthLayout from '../components/AuthLayout'
+import Icon from '../components/Icon'
 import './Auth.css'
 
 interface LoginProps {
@@ -20,6 +22,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 function Login({ notice, onLoggedIn, onGoToRegister }: LoginProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -56,62 +59,107 @@ function Login({ notice, onLoggedIn, onGoToRegister }: LoginProps) {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <h1 className="auth-title">Knowledge Circle</h1>
-        <p className="auth-subtitle">Collaborative Knowledge Sharing Platform</p>
+    <AuthLayout
+      heading="Welcome back"
+      subheading="Log in to continue to your knowledge circle."
+    >
+      {notice && (
+        <p className="banner banner--success auth-banner" role="status">
+          <Icon name="check-circle" size={16} />
+          <span>{notice}</span>
+        </p>
+      )}
+      {error && (
+        <p className="banner banner--error auth-banner" role="alert">
+          <Icon name="alert" size={16} />
+          <span>{error}</span>
+        </p>
+      )}
 
-        <h2 className="auth-heading">Log in</h2>
-
-        {notice && <p className="banner banner--success">{notice}</p>}
-        {error && <p className="banner banner--error">{error}</p>}
-
-        <form className="form" onSubmit={handleSubmit} noValidate>
-          <div className="field">
-            <label className="field-label" htmlFor="login-email">
-              Email
-            </label>
+      <form className="form" onSubmit={handleSubmit} noValidate>
+        <div className="field">
+          <label className="field-label" htmlFor="login-email">
+            Email
+          </label>
+          <div className="input-wrap">
+            <span className="input-icon">
+              <Icon name="mail" size={17} />
+            </span>
             <input
               id="login-email"
-              className="field-input"
+              className={`field-input${fieldErrors.email ? ' field-input--invalid' : ''}`}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
               value={email}
+              aria-invalid={fieldErrors.email ? true : undefined}
+              aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)}
             />
-            {fieldErrors.email && <span className="field-error">{fieldErrors.email}</span>}
           </div>
+          {fieldErrors.email && (
+            <span className="field-error" id="login-email-error">
+              {fieldErrors.email}
+            </span>
+          )}
+        </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="login-password">
-              Password
-            </label>
+        <div className="field">
+          <label className="field-label" htmlFor="login-password">
+            Password
+          </label>
+          <div className="input-wrap input-wrap--action">
+            <span className="input-icon">
+              <Icon name="lock" size={17} />
+            </span>
             <input
               id="login-password"
-              className="field-input"
-              type="password"
+              className={`field-input${fieldErrors.password ? ' field-input--invalid' : ''}`}
+              type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
-              placeholder="Your password"
+              placeholder="Enter your password"
               value={password}
+              aria-invalid={fieldErrors.password ? true : undefined}
+              aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
               onChange={(event) => setPassword(event.target.value)}
             />
-            {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
+            <button
+              className="input-toggle"
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              title={showPassword ? 'Hide password' : 'Show password'}
+            >
+              <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
+            </button>
           </div>
+          {fieldErrors.password && (
+            <span className="field-error" id="login-password-error">
+              {fieldErrors.password}
+            </span>
+          )}
+        </div>
 
-          <button className="btn btn--primary" type="submit" disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
+        <button className="btn btn--primary btn--lg btn--block auth-submit" type="submit" disabled={loading}>
+          {loading ? (
+            <>
+              <span className="spinner spinner--light" aria-hidden="true" />
+              Logging in...
+            </>
+          ) : (
+            'Log in'
+          )}
+        </button>
+      </form>
 
-        <p className="switch">
-          No account yet?{' '}
-          <button className="btn-link" type="button" onClick={onGoToRegister}>
-            Register
-          </button>
-        </p>
-      </div>
-    </div>
+      <p className="auth-switch">
+        No account yet?{' '}
+        <button className="btn-link" type="button" onClick={onGoToRegister}>
+          Create an account
+        </button>
+      </p>
+    </AuthLayout>
   )
 }
 

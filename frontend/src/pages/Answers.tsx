@@ -13,6 +13,9 @@ import {
 import type { Answer } from '../services/answers'
 import type { VoteSummary } from '../services/votes'
 import VoteButtons from './VoteButtons'
+import ConfirmDialog from '../components/ConfirmDialog'
+import Icon from '../components/Icon'
+import { formatDate, initials } from '../utils/format'
 import './Questions.css'
 
 interface AnswersProps {
@@ -21,9 +24,7 @@ interface AnswersProps {
   user: UserProfile
 }
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString()
-}
+type ConfirmAction = { kind: 'accept' | 'unaccept' | 'delete'; answerId: number }
 
 /**
  * Answers for one question: list, create form, edit and delete.
@@ -47,6 +48,7 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
+  const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
 
   const isQuestionOwner = user.id === questionOwnerId
   const acceptedAnswer = answers.find((answer) => answer.accepted) ?? null
@@ -70,6 +72,7 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
     setEditingId(null)
     setEditError('')
     setAcceptingId(null)
+    setConfirm(null)
     void loadAnswers()
   }, [loadAnswers])
 
@@ -127,7 +130,6 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
 
   async function handleAccept(answerId: number) {
     const changing = acceptedAnswer !== null
-    if (changing && !window.confirm('Change the accepted answer to this one?')) return
 
     setAcceptingId(answerId)
     setError('')
@@ -144,8 +146,6 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
   }
 
   async function handleUnaccept(answerId: number) {
-    if (!window.confirm('Remove the accepted answer?')) return
-
     setAcceptingId(answerId)
     setError('')
     setNotice('')
@@ -167,8 +167,6 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
   }
 
   async function handleDelete(answerId: number) {
-    if (!window.confirm('Delete this answer? This cannot be undone.')) return
-
     setDeletingId(answerId)
     setError('')
     setNotice('')
@@ -184,30 +182,101 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
     }
   }
 
+  function handleConfirm() {
+    if (!confirm) return
+    const { kind, answerId } = confirm
+    setConfirm(null)
+    if (kind === 'delete') void handleDelete(answerId)
+    else if (kind === 'accept') void handleAccept(answerId)
+    else void handleUnaccept(answerId)
+  }
+
+  const confirmContent = (() => {
+    if (!confirm) return { title: '', message: '', label: '' }
+    if (confirm.kind === 'delete') {
+      return {
+        title: 'Delete this answer?',
+        message: 'This action cannot be undone. The answer will be removed from the question.',
+        label: 'Delete answer',
+      }
+    }
+    if (confirm.kind === 'unaccept') {
+      return {
+        title: 'Remove the accepted answer?',
+        message: 'This answer will no longer be marked as the accepted solution.',
+        label: 'Remove accepted answer',
+      }
+    }
+    return acceptedAnswer
+      ? {
+          title: 'Change the accepted answer?',
+          message: 'The current accepted answer will be replaced by this answer.',
+          label: 'Change accepted answer',
+        }
+      : {
+          title: 'Mark this answer as accepted?',
+          message: 'This answer will show the Accepted Answer badge for everyone.',
+          label: 'Mark as accepted',
+        }
+  })()
+
+  const confirmBusy =
+    confirm?.kind === 'delete'
+      ? deletingId === confirm.answerId
+      : acceptingId === confirm?.answerId
+
   return (
-    <section className="q-gap">
-      <h3 className="q-heading">Answers</h3>
+    <section className="q-section q-section--answers">
+      <div className="q-section__head">
+        <h3 className="q-section__title">Answers</h3>
+        {!loading && <span className="q-count">{answers.length}</span>}
+      </div>
+
       {isQuestionOwner && answers.length > 0 && (
         <p className="q-hint">Choose the answer that best solves your question.</p>
       )}
 
-      {notice && <p className="banner banner--success">{notice}</p>}
-      {error && <p className="banner banner--error">{error}</p>}
+      {notice && (
+        <p className="banner banner--success q-gap-sm" role="status">
+          <Icon name="check-circle" size={16} />
+          <span>{notice}</span>
+        </p>
+      )}
+      {error && (
+        <p className="banner banner--error q-gap-sm" role="alert">
+          <Icon name="alert" size={16} />
+          <span>{error}</span>
+        </p>
+      )}
 
       {loading ? (
-        <p>Loading answers...</p>
+        <div className="loading-state" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Loading answers...
+        </div>
       ) : answers.length === 0 ? (
-        <p className="q-empty">No answers yet. Write the first one.</p>
+        <div className="empty-state">
+          <span className="empty-state__icon">
+            <Icon name="message" size={19} />
+          </span>
+          <p className="empty-state__title">No answers yet</p>
+          <p className="empty-state__text">Write the first answer to help solve this question.</p>
+        </div>
       ) : (
-        <ul className="q-list">
+        <ul className="ans-list">
           {answers.map((answer) => (
             <li
               key={answer.id}
-              className={`q-card q-item${answer.accepted ? ' q-answer--accepted' : ''}`}
+              className={`ans-item${answer.accepted ? ' ans-item--accepted' : ''}`}
             >
               {editingId === answer.id ? (
                 <form className="form" onSubmit={(event) => handleEdit(event, answer.id)} noValidate>
-                  {editError && <p className="banner banner--error">{editError}</p>}
+                  {editError && (
+                    <p className="banner banner--error" role="alert">
+                      <Icon name="alert" size={16} />
+                      <span>{editError}</span>
+                    </p>
+                  )}
                   <div className="field">
                     <label className="field-label" htmlFor={`answer-edit-${answer.id}`}>
                       Edit answer
@@ -220,12 +289,12 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
                       onChange={(event) => setEditContent(event.target.value)}
                     />
                   </div>
-                  <div className="q-actions q-actions--tight">
-                    <button className="q-btn q-btn--primary" type="submit" disabled={saving}>
+                  <div className="q-actions">
+                    <button className="btn btn--primary btn--sm" type="submit" disabled={saving}>
                       {saving ? 'Saving...' : 'Save changes'}
                     </button>
                     <button
-                      className="q-btn q-btn--plain"
+                      className="btn btn--secondary btn--sm"
                       type="button"
                       disabled={saving}
                       onClick={() => setEditingId(null)}
@@ -236,73 +305,93 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
                 </form>
               ) : (
                 <>
-                  {answer.accepted && (
-                    <p className="q-badge q-badge--accepted">✓ Accepted Answer</p>
-                  )}
-                  <p className="q-meta">
-                    By {answer.authorName} · {formatDate(answer.createdAt)}
-                    {answer.updatedAt !== answer.createdAt &&
-                      ` · Edited ${formatDate(answer.updatedAt)}`}
-                  </p>
-                  <p className="q-content q-content--tight">{answer.content}</p>
-                  <VoteButtons
-                    target="answer"
-                    targetId={answer.id}
-                    upvotes={answer.upvotes}
-                    downvotes={answer.downvotes}
-                    userVote={answer.userVote}
-                    disabled={answer.authorId === user.id}
-                    disabledText="You cannot vote on your own answer."
-                    onUpdated={(summary) => handleVoteUpdated(answer.id, summary)}
-                  />
-                  {answer.authorId === user.id && (
-                    <div className="q-actions q-actions--tight">
-                      <button
-                        className="q-btn q-btn--primary"
-                        type="button"
-                        onClick={() => startEdit(answer)}
-                        disabled={deletingId === answer.id || acceptingId === answer.id}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="q-btn q-btn--danger"
-                        type="button"
-                        onClick={() => handleDelete(answer.id)}
-                        disabled={deletingId === answer.id || acceptingId === answer.id}
-                      >
-                        {deletingId === answer.id ? 'Deleting...' : 'Delete'}
-                      </button>
+                  <div className="ans-head">
+                    <div className="q-author">
+                      <span className="avatar avatar--sm" aria-hidden="true">
+                        {initials(answer.authorName)}
+                      </span>
+                      <span className="q-author__text">
+                        <span className="q-author__name">{answer.authorName}</span>
+                        <span className="q-author__meta">
+                          {formatDate(answer.createdAt)}
+                          {answer.updatedAt !== answer.createdAt &&
+                            ` · Edited ${formatDate(answer.updatedAt)}`}
+                        </span>
+                      </span>
                     </div>
-                  )}
-                  {isQuestionOwner && !answer.accepted && (
-                    <div className="q-actions q-actions--tight">
-                      <button
-                        className="q-btn q-btn--accept"
-                        type="button"
-                        onClick={() => handleAccept(answer.id)}
-                        disabled={acceptingId !== null || deletingId !== null}
-                      >
-                        {acceptingId === answer.id
-                          ? 'Saving...'
-                          : acceptedAnswer
-                            ? 'Change Accepted Answer'
-                            : 'Mark as Accepted'}
-                      </button>
+                    {answer.accepted && (
+                      <span className="badge badge--accepted">
+                        <Icon name="check-circle" size={13} />
+                        Accepted Answer
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="ans-body">{answer.content}</p>
+
+                  <div className="ans-foot">
+                    <VoteButtons
+                      target="answer"
+                      targetId={answer.id}
+                      upvotes={answer.upvotes}
+                      downvotes={answer.downvotes}
+                      userVote={answer.userVote}
+                      disabled={answer.authorId === user.id}
+                      disabledText="You cannot vote on your own answer."
+                      onUpdated={(summary) => handleVoteUpdated(answer.id, summary)}
+                    />
+
+                    <div className="ans-actions">
+                      {isQuestionOwner && !answer.accepted && (
+                        <button
+                          className="btn btn--accept btn--sm"
+                          type="button"
+                          onClick={() => setConfirm({ kind: 'accept', answerId: answer.id })}
+                          disabled={acceptingId !== null || deletingId !== null}
+                        >
+                          <Icon name="check" size={15} />
+                          {acceptingId === answer.id
+                            ? 'Saving...'
+                            : acceptedAnswer
+                              ? 'Change Accepted Answer'
+                              : 'Mark as Accepted'}
+                        </button>
+                      )}
+                      {isQuestionOwner && answer.accepted && (
+                        <button
+                          className="btn btn--ghost btn--sm"
+                          type="button"
+                          onClick={() => setConfirm({ kind: 'unaccept', answerId: answer.id })}
+                          disabled={acceptingId !== null || deletingId !== null}
+                        >
+                          <Icon name="close" size={15} />
+                          {acceptingId === answer.id ? 'Saving...' : 'Remove Accepted Answer'}
+                        </button>
+                      )}
+                      {answer.authorId === user.id && (
+                        <>
+                          <button
+                            className="btn btn--secondary btn--sm"
+                            type="button"
+                            onClick={() => startEdit(answer)}
+                            disabled={deletingId === answer.id || acceptingId === answer.id}
+                          >
+                            <Icon name="pencil" size={14} />
+                            Edit
+                          </button>
+                          <button
+                            className="btn btn--danger btn--sm"
+                            type="button"
+                            onClick={() => setConfirm({ kind: 'delete', answerId: answer.id })}
+                            disabled={deletingId === answer.id || acceptingId === answer.id}
+                          >
+                            <Icon name="trash" size={14} />
+                            {deletingId === answer.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </>
+                      )}
                     </div>
-                  )}
-                  {isQuestionOwner && answer.accepted && (
-                    <div className="q-actions q-actions--tight">
-                      <button
-                        className="q-btn q-btn--plain"
-                        type="button"
-                        onClick={() => handleUnaccept(answer.id)}
-                        disabled={acceptingId !== null || deletingId !== null}
-                      >
-                        {acceptingId === answer.id ? 'Saving...' : 'Remove Accepted Answer'}
-                      </button>
-                    </div>
-                  )}
+                  </div>
                 </>
               )}
             </li>
@@ -310,9 +399,14 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
         </ul>
       )}
 
-      <div className="q-card q-gap">
-        <h3 className="q-heading">Your answer</h3>
-        {postError && <p className="banner banner--error">{postError}</p>}
+      <div className="composer">
+        <h3 className="composer__title">Your answer</h3>
+        {postError && (
+          <p className="banner banner--error" role="alert">
+            <Icon name="alert" size={16} />
+            <span>{postError}</span>
+          </p>
+        )}
         <form className="form" onSubmit={handleCreate} noValidate>
           <div className="field">
             <label className="field-label" htmlFor="answer-content">
@@ -327,11 +421,22 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
               onChange={(event) => setContent(event.target.value)}
             />
           </div>
-          <button className="q-btn q-btn--primary q-self-start" type="submit" disabled={posting}>
+          <button className="btn btn--accent btn--sm q-self-start" type="submit" disabled={posting}>
+            <Icon name="send" size={15} />
             {posting ? 'Posting...' : 'Post answer'}
           </button>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirmContent.title}
+        message={confirmContent.message}
+        confirmLabel={confirmBusy ? 'Saving...' : confirmContent.label}
+        busy={confirmBusy}
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirm(null)}
+      />
     </section>
   )
 }

@@ -17,6 +17,10 @@ import type { VoteSummary } from '../services/votes'
 import Answers from './Answers'
 import VoteButtons from './VoteButtons'
 import Comments from './Comments'
+import AppHeader from '../components/AppHeader'
+import ConfirmDialog from '../components/ConfirmDialog'
+import Icon from '../components/Icon'
+import { formatDate, formatShortDate, initials } from '../utils/format'
 import './Questions.css'
 import './Auth.css'
 
@@ -30,10 +34,6 @@ const PREVIEW_LENGTH = 160
 function preview(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > PREVIEW_LENGTH ? `${flat.slice(0, PREVIEW_LENGTH)}...` : flat
-}
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString()
 }
 
 /**
@@ -70,6 +70,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [detailNotice, setDetailNotice] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const loadQuestions = useCallback(async () => {
     setListLoading(true)
@@ -150,6 +151,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     setDetailNotice('')
     setEditing(false)
     setEditError('')
+    setConfirmDelete(false)
   }
 
   function startEdit(question: Question) {
@@ -188,8 +190,6 @@ function Questions({ user, onLogout }: QuestionsProps) {
   }
 
   async function handleDelete(question: Question) {
-    if (!window.confirm('Delete this question? This cannot be undone.')) return
-
     setDeleting(true)
     setDetailError('')
     try {
@@ -254,139 +254,219 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   return (
     <div className="q-page">
-      <header className="q-header">
-        <div>
-          <h1 className="q-brand">Knowledge Circle</h1>
-          <p className="q-subtitle">Collaborative Knowledge Sharing Platform</p>
-        </div>
-        <div className="q-header-user">
-          <span className="q-username">{user.name}</span>
-          <button className="q-btn q-btn--plain" type="button" onClick={onLogout}>
-            Logout
-          </button>
-        </div>
-      </header>
+      <AppHeader user={user} onLogout={onLogout} />
 
       <main className="q-main">
         {selected ? (
-          <section className="q-card">
-            <button className="q-btn q-btn--plain" type="button" onClick={closeQuestion}>
+          <div className="q-detail">
+            <button className="q-back" type="button" onClick={closeQuestion}>
+              <Icon name="arrow-left" size={17} />
               Back to questions
             </button>
 
-            {detailNotice && <p className="banner banner--success q-gap">{detailNotice}</p>}
-            {detailError && <p className="banner banner--error q-gap">{detailError}</p>}
+            {detailNotice && (
+              <p className="banner banner--success q-gap" role="status">
+                <Icon name="check-circle" size={16} />
+                <span>{detailNotice}</span>
+              </p>
+            )}
+            {detailError && (
+              <p className="banner banner--error q-gap" role="alert">
+                <Icon name="alert" size={16} />
+                <span>{detailError}</span>
+              </p>
+            )}
 
             {editing ? (
-              <form className="form q-gap" onSubmit={handleEdit} noValidate>
-                <h2 className="q-heading">Edit question</h2>
-                {editError && <p className="banner banner--error">{editError}</p>}
-                <div className="field">
-                  <label className="field-label" htmlFor="edit-title">
-                    Title
-                  </label>
-                  <input
-                    id="edit-title"
-                    className="field-input"
-                    value={editTitle}
-                    onChange={(event) => setEditTitle(event.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="edit-content">
-                    Content
-                  </label>
-                  <textarea
-                    id="edit-content"
-                    className="field-input q-textarea"
-                    rows={6}
-                    value={editContent}
-                    onChange={(event) => setEditContent(event.target.value)}
-                  />
-                </div>
-                <div className="q-actions">
-                  <button className="q-btn q-btn--primary" type="submit" disabled={saving}>
-                    {saving ? 'Saving...' : 'Save changes'}
-                  </button>
-                  <button
-                    className="q-btn q-btn--plain"
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setEditing(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <>
-                <h2 className="q-heading q-gap">{selected.title}</h2>
-                <p className="q-meta">
-                  By {selected.authorName} · {formatDate(selected.createdAt)}
-                  {selected.updatedAt !== selected.createdAt &&
-                    ` · Edited ${formatDate(selected.updatedAt)}`}
-                </p>
-                <p className="q-content">{selected.content}</p>
-
-                <VoteButtons
-                  target="question"
-                  targetId={selected.id}
-                  upvotes={selected.upvotes}
-                  downvotes={selected.downvotes}
-                  userVote={selected.userVote}
-                  disabled={isOwner}
-                  disabledText="You cannot vote on your own question."
-                  onUpdated={handleQuestionVoteUpdated}
-                />
-
-                <div className="q-actions q-actions--tight">
-                  <button
-                    className={`q-btn ${selected.following ? 'q-btn--plain' : 'q-btn--primary'}`}
-                    type="button"
-                    onClick={handleToggleFollow}
-                    disabled={followBusy}
-                  >
-                    {followBusy ? 'Saving...' : selected.following ? 'Unfollow' : 'Follow'}
-                  </button>
-                </div>
-
-                {isOwner && (
-                  <div className="q-actions q-gap">
-                    <button
-                      className="q-btn q-btn--primary"
-                      type="button"
-                      onClick={() => startEdit(selected)}
-                      disabled={deleting}
-                    >
-                      Edit
+              <section className="q-panel q-gap">
+                <h2 className="q-panel__title">Edit question</h2>
+                <form className="form q-gap-sm" onSubmit={handleEdit} noValidate>
+                  {editError && (
+                    <p className="banner banner--error" role="alert">
+                      <Icon name="alert" size={16} />
+                      <span>{editError}</span>
+                    </p>
+                  )}
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-title">
+                      Title
+                    </label>
+                    <input
+                      id="edit-title"
+                      className="field-input"
+                      value={editTitle}
+                      onChange={(event) => setEditTitle(event.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-content">
+                      Content
+                    </label>
+                    <textarea
+                      id="edit-content"
+                      className="field-input q-textarea"
+                      rows={6}
+                      value={editContent}
+                      onChange={(event) => setEditContent(event.target.value)}
+                    />
+                  </div>
+                  <div className="q-actions">
+                    <button className="btn btn--primary" type="submit" disabled={saving}>
+                      {saving ? 'Saving...' : 'Save changes'}
                     </button>
                     <button
-                      className="q-btn q-btn--danger"
+                      className="btn btn--secondary"
                       type="button"
-                      onClick={() => handleDelete(selected)}
-                      disabled={deleting}
+                      disabled={saving}
+                      onClick={() => setEditing(false)}
                     >
-                      {deleting ? 'Deleting...' : 'Delete'}
+                      Cancel
                     </button>
                   </div>
-                )}
+                </form>
+              </section>
+            ) : (
+              <>
+                <article className="q-detail-card">
+                  <div className="q-detail-card__top">
+                    <div className="q-author">
+                      <span className="avatar" aria-hidden="true">
+                        {initials(selected.authorName)}
+                      </span>
+                      <span className="q-author__text">
+                        <span className="q-author__name">{selected.authorName}</span>
+                        <span className="q-author__meta">
+                          Asked {formatDate(selected.createdAt)}
+                          {selected.updatedAt !== selected.createdAt &&
+                            ` · Edited ${formatDate(selected.updatedAt)}`}
+                        </span>
+                      </span>
+                    </div>
 
-                <Answers questionId={selected.id} questionOwnerId={selected.authorId} user={user} />
-                <Comments questionId={selected.id} user={user} />
+                    {isOwner && (
+                      <div className="q-owner-actions">
+                        <button
+                          className="btn btn--secondary btn--sm"
+                          type="button"
+                          onClick={() => startEdit(selected)}
+                          disabled={deleting}
+                        >
+                          <Icon name="pencil" size={15} />
+                          Edit
+                        </button>
+                        <button
+                          className="btn btn--danger btn--sm"
+                          type="button"
+                          onClick={() => setConfirmDelete(true)}
+                          disabled={deleting}
+                        >
+                          <Icon name="trash" size={15} />
+                          {deleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <h1 className="q-detail-title">{selected.title}</h1>
+                  <p className="q-detail-content">{selected.content}</p>
+
+                  <div className="q-detail-footer">
+                    <VoteButtons
+                      target="question"
+                      targetId={selected.id}
+                      upvotes={selected.upvotes}
+                      downvotes={selected.downvotes}
+                      userVote={selected.userVote}
+                      disabled={isOwner}
+                      disabledText="You cannot vote on your own question."
+                      onUpdated={handleQuestionVoteUpdated}
+                    />
+                    <button
+                      className={`btn ${selected.following ? 'btn--secondary' : 'btn--primary'} q-follow-btn`}
+                      type="button"
+                      onClick={handleToggleFollow}
+                      disabled={followBusy}
+                    >
+                      <Icon
+                        name={selected.following ? 'bookmark-filled' : 'bookmark'}
+                        size={16}
+                      />
+                      {followBusy
+                        ? 'Saving...'
+                        : selected.following
+                          ? 'Unfollow'
+                          : 'Follow question'}
+                    </button>
+                  </div>
+                </article>
+
+                <div className="q-discussion">
+                  <Answers
+                    questionId={selected.id}
+                    questionOwnerId={selected.authorId}
+                    user={user}
+                  />
+                  <Comments questionId={selected.id} user={user} />
+                </div>
               </>
             )}
-          </section>
+
+            <ConfirmDialog
+              open={confirmDelete}
+              title="Delete this question?"
+              message="This action cannot be undone. The question and its content will be removed."
+              confirmLabel={deleting ? 'Deleting...' : 'Delete question'}
+              busy={deleting}
+              onConfirm={() => void handleDelete(selected)}
+              onCancel={() => setConfirmDelete(false)}
+            />
+          </div>
         ) : detailLoading ? (
-          <p>Loading question...</p>
+          <div className="loading-state" role="status">
+            <span className="spinner" aria-hidden="true" />
+            Loading question...
+          </div>
         ) : (
           <>
-            {detailError && <p className="banner banner--error q-gap">{detailError}</p>}
+            {detailError && (
+              <p className="banner banner--error q-gap" role="alert">
+                <Icon name="alert" size={16} />
+                <span>{detailError}</span>
+              </p>
+            )}
 
-            <section className="q-card q-gap">
-              <h2 className="q-heading">Ask a question</h2>
-              {createError && <p className="banner banner--error">{createError}</p>}
-              {createSuccess && <p className="banner banner--success">{createSuccess}</p>}
-              <form className="form" onSubmit={handleCreate} noValidate>
+            <section className="q-intro">
+              <p className="q-eyebrow">
+                <Icon name="spark" size={14} />
+                Community Q&amp;A
+              </p>
+              <h1 className="q-page-title">Questions</h1>
+              <p className="q-page-sub">
+                Ask what you want to learn, answer what you know, and follow the topics
+                that matter to you.
+              </p>
+            </section>
+
+            <section className="q-panel q-ask">
+              <div className="q-panel__head">
+                <h2 className="q-panel__title">Ask a question</h2>
+                <p className="q-panel__sub">
+                  Give a clear title and add the details that help others answer well.
+                </p>
+              </div>
+              {createError && (
+                <p className="banner banner--error q-gap-sm" role="alert">
+                  <Icon name="alert" size={16} />
+                  <span>{createError}</span>
+                </p>
+              )}
+              {createSuccess && (
+                <p className="banner banner--success q-gap-sm" role="status">
+                  <Icon name="check-circle" size={16} />
+                  <span>{createSuccess}</span>
+                </p>
+              )}
+              <form className="form q-gap-sm" onSubmit={handleCreate} noValidate>
                 <div className="field">
                   <label className="field-label" htmlFor="question-title">
                     Title
@@ -412,87 +492,153 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     onChange={(event) => setContent(event.target.value)}
                   />
                 </div>
-                <button className="q-btn q-btn--primary q-self-start" type="submit" disabled={creating}>
+                <button className="btn btn--accent q-self-start" type="submit" disabled={creating}>
+                  <Icon name="plus" size={16} />
                   {creating ? 'Posting...' : 'Post question'}
                 </button>
               </form>
             </section>
 
-            <section className="q-gap">
-              <h2 className="q-heading">Questions</h2>
-              {view === 'all' && (
-                <form className="q-search" onSubmit={handleSearch}>
-                  <input
-                    className="field-input q-search-input"
-                    aria-label="Search questions"
-                    placeholder="Search by title or content"
-                    value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
-                  />
-                  <select
-                    className="field-input q-search-sort"
-                    aria-label="Sort questions"
-                    value={sort}
-                    onChange={(event) => setSort(event.target.value as QuestionSort)}
+            <section className="q-browse">
+              <div className="q-toolbar">
+                <div className="q-tabs" role="tablist" aria-label="Question lists">
+                  <button
+                    className={`q-tab${view === 'all' ? ' q-tab--active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'all'}
+                    onClick={() => setView('all')}
                   >
-                    <option value="newest">Newest first</option>
-                    <option value="oldest">Oldest first</option>
-                  </select>
-                  <button className="q-btn q-btn--primary" type="submit">
-                    Search
+                    All Questions
                   </button>
-                  {search !== '' && (
-                    <button className="q-btn q-btn--plain" type="button" onClick={clearSearch}>
-                      Clear
+                  <button
+                    className={`q-tab${view === 'following' ? ' q-tab--active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'following'}
+                    onClick={() => setView('following')}
+                  >
+                    Followed Questions
+                  </button>
+                </div>
+
+                {view === 'all' && (
+                  <form className="q-search" onSubmit={handleSearch} role="search">
+                    <div className="input-wrap q-search-input">
+                      <span className="input-icon">
+                        <Icon name="search" size={17} />
+                      </span>
+                      <input
+                        className="field-input"
+                        aria-label="Search questions"
+                        placeholder="Search by title or content"
+                        value={searchInput}
+                        onChange={(event) => setSearchInput(event.target.value)}
+                      />
+                    </div>
+                    <select
+                      className="field-input q-search-sort"
+                      aria-label="Sort questions"
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value as QuestionSort)}
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                    </select>
+                    <button className="btn btn--primary" type="submit">
+                      Search
                     </button>
-                  )}
-                </form>
-              )}
-              <div className="q-tabs">
-                <button
-                  className={`q-btn ${view === 'all' ? 'q-btn--primary' : 'q-btn--plain'}`}
-                  type="button"
-                  onClick={() => setView('all')}
-                >
-                  All Questions
-                </button>
-                <button
-                  className={`q-btn ${view === 'following' ? 'q-btn--primary' : 'q-btn--plain'}`}
-                  type="button"
-                  onClick={() => setView('following')}
-                >
-                  Followed Questions
-                </button>
+                    {search !== '' && (
+                      <button className="btn btn--ghost" type="button" onClick={clearSearch}>
+                        Clear
+                      </button>
+                    )}
+                  </form>
+                )}
               </div>
-              {listLoading && <p>Loading questions...</p>}
-              {listError && <p className="banner banner--error">{listError}</p>}
-              {!listLoading && !listError && questions.length === 0 && (
-                <p className="q-empty">
-                  {view === 'following'
-                    ? 'You do not follow any questions yet.'
-                    : search !== ''
-                      ? 'No questions match your search.'
-                      : 'No questions yet. Ask the first one.'}
+
+              {listLoading && (
+                <div className="loading-state" role="status">
+                  <span className="spinner" aria-hidden="true" />
+                  Loading questions...
+                </div>
+              )}
+              {listError && (
+                <p className="banner banner--error q-gap-sm" role="alert">
+                  <Icon name="alert" size={16} />
+                  <span>{listError}</span>
                 </p>
               )}
-              <ul className="q-list">
-                {questions.map((question) => (
-                  <li key={question.id} className="q-card q-item">
-                    <button
-                      className="q-item-title"
-                      type="button"
-                      onClick={() => openQuestion(question.id)}
-                    >
-                      {question.title}
-                    </button>
-                    <p className="q-preview">{preview(question.content)}</p>
-                    <p className="q-meta">
-                      By {question.authorName} · {formatDate(question.createdAt)} · ▲{' '}
-                      {question.upvotes} · ▼ {question.downvotes}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              {!listLoading && !listError && questions.length === 0 && (
+                <div className="empty-state">
+                  <span className="empty-state__icon">
+                    <Icon name="inbox" size={20} />
+                  </span>
+                  <p className="empty-state__title">
+                    {view === 'following'
+                      ? 'No followed questions yet'
+                      : search !== ''
+                        ? 'No matching questions'
+                        : 'No questions yet'}
+                  </p>
+                  <p className="empty-state__text">
+                    {view === 'following'
+                      ? 'Open a question and select Follow to keep it here.'
+                      : search !== ''
+                        ? 'No questions match your search. Try other words or clear the search.'
+                        : 'Be the first to ask. Use the form above to start a discussion.'}
+                  </p>
+                </div>
+              )}
+              {!listLoading && questions.length > 0 && (
+                <ul className="q-list">
+                  {questions.map((question) => (
+                    <li key={question.id} className="q-item">
+                      <button
+                        className="q-item-title"
+                        type="button"
+                        onClick={() => openQuestion(question.id)}
+                      >
+                        {question.title}
+                      </button>
+                      <p className="q-preview">{preview(question.content)}</p>
+                      <div className="q-item__foot">
+                        <div className="q-author q-author--compact">
+                          <span className="avatar avatar--sm" aria-hidden="true">
+                            {initials(question.authorName)}
+                          </span>
+                          <span className="q-author__name">{question.authorName}</span>
+                          <span className="q-dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span
+                            className="q-author__meta"
+                            title={formatDate(question.createdAt)}
+                          >
+                            {formatShortDate(question.createdAt)}
+                          </span>
+                        </div>
+                        <div className="q-stats">
+                          <span className="q-stat" title="Upvotes">
+                            <Icon name="thumb-up" size={14} />
+                            {question.upvotes}
+                          </span>
+                          <span className="q-stat" title="Downvotes">
+                            <Icon name="thumb-down" size={14} />
+                            {question.downvotes}
+                          </span>
+                          {question.following && (
+                            <span className="badge badge--quiet q-follow-badge">
+                              <Icon name="bookmark-filled" size={12} />
+                              Following
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </>
         )}

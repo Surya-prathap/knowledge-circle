@@ -1,4 +1,6 @@
 import type { UserProfile } from '../services/auth'
+import AuthLayout from '../components/AuthLayout'
+import Icon from '../components/Icon'
 import './Auth.css'
 
 interface ProfileProps {
@@ -9,29 +11,25 @@ interface ProfileProps {
 /** Shown after login. Basic profile plus a logout button. */
 function Profile({ user, onLogout }: ProfileProps) {
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <h1 className="auth-title">Knowledge Circle</h1>
-        <p className="auth-subtitle">Collaborative Knowledge Sharing Platform</p>
-
-        <h2 className="auth-heading">Your profile</h2>
-
-        <div className="profile">
-          <div className="profile-row">
-            <span className="profile-label">Name</span>
-            <span className="profile-value">{user.name}</span>
-          </div>
-          <div className="profile-row">
-            <span className="profile-label">Email</span>
-            <span className="profile-value">{user.email}</span>
-          </div>
+    <AuthLayout heading="Your profile" subheading="Account details for your Knowledge Circle account.">
+      <div className="profile">
+        <div className="profile-row">
+          <span className="profile-label">Name</span>
+          <span className="profile-value">{user.name}</span>
         </div>
+        <div className="profile-row">
+          <span className="profile-label">Email</span>
+          <span className="profile-value">{user.email}</span>
+        </div>
+      </div>
 
+      <div className="profile-card__actions">
         <button className="btn btn--secondary" type="button" onClick={onLogout}>
+          <Icon name="logout" size={16} />
           Logout
         </button>
       </div>
-    </div>
+    </AuthLayout>
   )
 }
 

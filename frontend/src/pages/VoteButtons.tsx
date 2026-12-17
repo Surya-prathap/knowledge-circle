@@ -7,6 +7,7 @@ import {
   voteOnQuestion,
 } from '../services/votes'
 import type { VoteSummary } from '../services/votes'
+import Icon from '../components/Icon'
 import './Questions.css'
 
 interface VoteButtonsProps {
@@ -58,30 +59,44 @@ function VoteButtons({
   }
 
   return (
-    <div className="q-vote">
-      <div className="q-vote-buttons">
+    <div className="vote">
+      <div className="vote__group" role="group" aria-label="Vote on this post">
         <button
-          className={`q-btn q-btn--plain q-vote-btn${userVote === 1 ? ' q-vote-btn--active' : ''}`}
+          className={`vote__btn${userVote === 1 ? ' vote__btn--up-active' : ''}`}
           type="button"
           onClick={() => handleVote(1)}
           disabled={disabled || busy}
+          aria-pressed={userVote === 1}
+          title={userVote === 1 ? 'Remove your upvote' : 'Upvote'}
         >
-          ▲ Upvote ({upvotes})
+          <Icon name="thumb-up" size={16} />
+          <span className="vote__label">Upvote</span>
+          <span className="vote__count">{upvotes}</span>
         </button>
+        <span className="vote__divider" aria-hidden="true" />
         <button
-          className={`q-btn q-btn--plain q-vote-btn${userVote === -1 ? ' q-vote-btn--active' : ''}`}
+          className={`vote__btn${userVote === -1 ? ' vote__btn--down-active' : ''}`}
           type="button"
           onClick={() => handleVote(-1)}
           disabled={disabled || busy}
+          aria-pressed={userVote === -1}
+          title={userVote === -1 ? 'Remove your downvote' : 'Downvote'}
         >
-          ▼ Downvote ({downvotes})
+          <Icon name="thumb-down" size={16} />
+          <span className="vote__label">Downvote</span>
+          <span className="vote__count">{downvotes}</span>
         </button>
       </div>
-      {disabled && <p className="q-vote-note">{disabledText}</p>}
+      {disabled && <p className="vote__note">{disabledText}</p>}
       {userVote !== 0 && !disabled && (
-        <p className="q-vote-note">Click the same button again to remove your vote.</p>
+        <p className="vote__note">Click the same button again to remove your vote.</p>
       )}
-      {error && <p className="banner banner--error">{error}</p>}
+      {error && (
+        <p className="banner banner--error" role="alert">
+          <Icon name="alert" size={15} />
+          <span>{error}</span>
+        </p>
+      )}
     </div>
   )
 }
