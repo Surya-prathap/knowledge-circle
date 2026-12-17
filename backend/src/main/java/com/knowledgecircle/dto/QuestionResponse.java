@@ -1,10 +1,11 @@
 package com.knowledgecircle.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Public view of a question.
- * The author is shown only as id and name.
+ * The author is shown only as id and name. Attachments are metadata only.
  */
 public record QuestionResponse(
         Long id,
@@ -17,5 +18,6 @@ public record QuestionResponse(
         long upvotes,
         long downvotes,
         int userVote,
-        boolean following) {
+        boolean following,
+        List<AttachmentResponse> attachments) {
 }

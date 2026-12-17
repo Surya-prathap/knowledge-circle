@@ -6,6 +6,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.knowledgecircle.dto.AttachmentResponse;
 import com.knowledgecircle.dto.FollowResponse;
 import com.knowledgecircle.dto.QuestionRequest;
 import com.knowledgecircle.dto.QuestionResponse;
@@ -30,15 +31,18 @@ public class QuestionService {
     private final VoteRepository voteRepository;
     private final QuestionFollowRepository followRepository;
     private final VoteService voteService;
+    private final AttachmentService attachmentService;
 
     public QuestionService(QuestionRepository questionRepository,
                            VoteRepository voteRepository,
                            QuestionFollowRepository followRepository,
-                           VoteService voteService) {
+                           VoteService voteService,
+                           AttachmentService attachmentService) {
         this.questionRepository = questionRepository;
         this.voteRepository = voteRepository;
         this.followRepository = followRepository;
         this.voteService = voteService;
+        this.attachmentService = attachmentService;
     }
 
     public QuestionResponse create(QuestionRequest request, User author) {
@@ -93,9 +97,13 @@ public class QuestionService {
     @Transactional
     public void delete(Long id, User user) {
         Question question = findOwned(id, user);
+        List<String> attachmentFiles = attachmentService.removeAllForQuestion(id);
         voteRepository.deleteByQuestionId(id);
         followRepository.deleteByQuestionId(id);
         questionRepository.delete(question);
+        // Flush first so the database delete is final before the files are removed.
+        questionRepository.flush();
+        attachmentService.deleteStoredFiles(attachmentFiles);
     }
 
     /** Follows a question. Following twice does nothing and does not add a row. */
@@ -149,6 +157,7 @@ public class QuestionService {
     private QuestionResponse toResponse(Question question, User viewer) {
         User author = question.getUser();
         VoteResponse votes = voteService.questionVoteResponse(question.getId(), viewer);
+        List<AttachmentResponse> attachments = attachmentService.findByQuestion(question.getId());
         return new QuestionResponse(
                 question.getId(),
                 question.getTitle(),
@@ -160,6 +169,7 @@ public class QuestionService {
                 votes.upvotes(),
                 votes.downvotes(),
                 votes.userVote(),
-                followRepository.existsByUserIdAndQuestionId(viewer.getId(), question.getId()));
+                followRepository.existsByUserIdAndQuestionId(viewer.getId(), question.getId()),
+                attachments);
     }
 }

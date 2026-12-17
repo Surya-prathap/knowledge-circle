@@ -1023,6 +1023,386 @@
   color: var(--text-muted);
 }
 
+/* ---------- Attachments: form picker ---------- */
+.att-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.att-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.att-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  background-color: var(--surface-soft);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  transition:
+    border-color 0.16s var(--ease),
+    background-color 0.16s var(--ease);
+}
+
+.att-drop--active {
+  background-color: var(--accent-50);
+  border-color: var(--accent-500);
+}
+
+.att-drop--busy {
+  opacity: 0.75;
+}
+
+.att-attach-btn {
+  gap: 6px;
+}
+
+.att-drop__hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.att-errors {
+  align-items: flex-start;
+}
+
+.att-errors__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+
+.att-drafts,
+.att-pdfs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.att-draft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  background-color: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.att-draft__thumb {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.att-draft__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--accent-700);
+  background-color: var(--accent-50);
+  border: 1px solid var(--accent-100);
+  border-radius: var(--radius-sm);
+}
+
+.att-draft__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.att-draft__name,
+.att-pdf__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.att-draft__meta,
+.att-pdf__meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.att-draft__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    color 0.16s var(--ease),
+    background-color 0.16s var(--ease);
+}
+
+.att-draft__remove:hover:not(:disabled) {
+  color: var(--danger-700);
+  background-color: var(--danger-bg);
+}
+
+.att-draft__remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.att-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.att-progress__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.att-progress__track {
+  height: 6px;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  border-radius: 999px;
+}
+
+.att-progress__bar {
+  display: block;
+  height: 100%;
+  background-color: var(--accent-500);
+  border-radius: 999px;
+  transition: width 0.2s var(--ease);
+}
+
+.att-existing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- Attachments: question details ---------- */
+.att-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.att-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.att-grid > li {
+  min-width: 0;
+}
+
+.att-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+
+.att-thumb:hover {
+  border-color: var(--accent-500);
+  box-shadow: var(--shadow-xs);
+}
+
+.att-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.att-thumb--loading,
+.att-thumb--error {
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  font-size: 0.72rem;
+  text-align: center;
+  cursor: default;
+}
+
+.att-thumb--error {
+  color: var(--danger-700);
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.att-pdf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  background-color: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.att-pdf__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  color: var(--accent-700);
+  background-color: var(--accent-50);
+  border: 1px solid var(--accent-100);
+  border-radius: var(--radius-sm);
+}
+
+.att-pdf__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.att-pdf__error {
+  font-size: 0.74rem;
+  color: var(--danger-700);
+}
+
+.att-pdf__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.att-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: rgba(13, 22, 38, 0.72);
+  animation: kc-fade-in 0.16s var(--ease);
+}
+
+.att-preview__dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: min(960px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  background-color: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.att-preview__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.att-preview__name {
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.att-preview__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.att-preview__close:hover {
+  color: var(--text);
+  background-color: var(--surface-sunken);
+}
+
+.att-preview__img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 140px);
+  margin: 0 auto;
+  object-fit: contain;
+  background-color: var(--surface-sunken);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   .q-discussion {
@@ -1331,6 +1711,51 @@
   .empty-state {
     padding: 24px 14px;
   }
+
+  .att-drop {
+    padding: 10px 12px;
+  }
+
+  .att-attach-btn {
+    min-height: 40px;
+  }
+
+  .att-draft__remove {
+    width: 40px;
+    height: 40px;
+  }
+
+  .att-grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 8px;
+  }
+
+  .att-pdf {
+    align-items: flex-start;
+  }
+
+  .att-pdf__actions {
+    width: 100%;
+    padding-left: 48px;
+  }
+
+  .att-pdf__actions .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+
+  .att-preview {
+    padding: 10px;
+  }
+
+  .att-preview__close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .att-preview__img {
+    max-height: calc(100vh - 120px);
+  }
 }
 
 @media (max-width: 420px) {
@@ -1396,6 +1821,14 @@
 
   .q-owner-actions .btn {
     flex: 1 1 auto;
+  }
+
+  .att-pdf__actions {
+    padding-left: 0;
+  }
+
+  .att-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
 }
 

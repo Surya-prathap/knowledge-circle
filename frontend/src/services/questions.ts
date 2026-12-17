@@ -1,4 +1,5 @@
 import api from './api'
+import type { Attachment } from './attachments'
 
 /** One question returned by the backend. */
 export interface Question {
@@ -13,6 +14,7 @@ export interface Question {
   downvotes: number
   userVote: number
   following: boolean
+  attachments: Attachment[]
 }
 
 /** Body of POST /api/questions and PUT /api/questions/{id}. */

@@ -20,6 +20,11 @@ import Comments from './Comments'
 import AppHeader from '../components/AppHeader'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
+import AttachmentField from '../components/AttachmentField'
+import AttachmentView from '../components/AttachmentView'
+import { deleteAttachment, uploadAttachments } from '../services/attachments'
+import type { DraftAttachment } from '../utils/attachments'
+import { formatFileSize, releaseDrafts } from '../utils/attachments'
 import { formatDate, formatShortDate, initials } from '../utils/format'
 import './Questions.css'
 import './Auth.css'
@@ -56,6 +61,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [createError, setCreateError] = useState('')
   const [createSuccess, setCreateSuccess] = useState('')
   const [creating, setCreating] = useState(false)
+  const [createAttachments, setCreateAttachments] = useState<DraftAttachment[]>([])
+  const [createProgress, setCreateProgress] = useState<number | null>(null)
 
   // Details
   const [selected, setSelected] = useState<Question | null>(null)
@@ -68,6 +75,9 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [editContent, setEditContent] = useState('')
   const [editError, setEditError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [editAttachments, setEditAttachments] = useState<DraftAttachment[]>([])
+  const [editProgress, setEditProgress] = useState<number | null>(null)
+  const [removingAttachment, setRemovingAttachment] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [detailNotice, setDetailNotice] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -118,15 +128,41 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
     setCreating(true)
     try {
-      await createQuestion({ title: title.trim(), content: content.trim() })
+      const created = await createQuestion({ title: title.trim(), content: content.trim() })
+
+      let attachmentNote = ''
+      if (createAttachments.length > 0) {
+        setCreateProgress(0)
+        try {
+          const saved = await uploadAttachments(
+            created.id,
+            createAttachments.map((item) => item.file),
+            (percent) => setCreateProgress(percent),
+          )
+          attachmentNote = ` with ${saved.length} attachment${saved.length === 1 ? '' : 's'}`
+        } catch (uploadError) {
+          const message = getErrorMessage(uploadError, 'Could not upload the attachments.')
+          setTitle('')
+          setContent('')
+          releaseDrafts(createAttachments)
+          setCreateAttachments([])
+          setCreateError(`The question was posted, but the attachments were not uploaded. ${message}`)
+          if (view === 'all') await loadQuestions()
+          return
+        }
+      }
+
       setTitle('')
       setContent('')
-      setCreateSuccess('Question posted.')
+      releaseDrafts(createAttachments)
+      setCreateAttachments([])
+      setCreateSuccess(`Question posted${attachmentNote}.`)
       if (view === 'all') await loadQuestions()
     } catch (err) {
       setCreateError(getErrorMessage(err, 'Could not create the question.'))
     } finally {
       setCreating(false)
+      setCreateProgress(null)
     }
   }
 
@@ -145,6 +181,13 @@ function Questions({ user, onLogout }: QuestionsProps) {
     }
   }
 
+  function clearEditAttachments() {
+    releaseDrafts(editAttachments)
+    setEditAttachments([])
+    setEditProgress(null)
+    setRemovingAttachment(null)
+  }
+
   function closeQuestion() {
     setSelected(null)
     setDetailError('')
@@ -152,6 +195,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     setEditing(false)
     setEditError('')
     setConfirmDelete(false)
+    clearEditAttachments()
   }
 
   function startEdit(question: Question) {
@@ -159,7 +203,14 @@ function Questions({ user, onLogout }: QuestionsProps) {
     setEditContent(question.content)
     setEditError('')
     setDetailNotice('')
+    clearEditAttachments()
     setEditing(true)
+  }
+
+  function cancelEdit() {
+    clearEditAttachments()
+    setEditError('')
+    setEditing(false)
   }
 
   async function handleEdit(event: FormEvent<HTMLFormElement>) {
@@ -174,18 +225,62 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
     setSaving(true)
     try {
-      const updated = await updateQuestion(selected.id, {
+      let updated = await updateQuestion(selected.id, {
         title: editTitle.trim(),
         content: editContent.trim(),
       })
+
+      if (editAttachments.length > 0) {
+        setEditProgress(0)
+        await uploadAttachments(
+          selected.id,
+          editAttachments.map((item) => item.file),
+          (percent) => setEditProgress(percent),
+        )
+        updated = await getQuestion(selected.id)
+      }
+
       setSelected(updated)
+      releaseDrafts(editAttachments)
+      setEditAttachments([])
       setEditing(false)
       setDetailNotice('Question updated.')
       void reloadCurrentList()
     } catch (err) {
       setEditError(getErrorMessage(err, 'Could not update the question.'))
+      // The text changes may have been saved before the upload failed. Refresh the question.
+      try {
+        setSelected(await getQuestion(selected.id))
+      } catch {
+        // Keep the current view when the refresh fails.
+      }
     } finally {
       setSaving(false)
+      setEditProgress(null)
+    }
+  }
+
+  async function handleRemoveExistingAttachment(attachmentId: number) {
+    if (!selected) return
+    setRemovingAttachment(attachmentId)
+    setEditError('')
+    setDetailNotice('')
+    try {
+      await deleteAttachment(selected.id, attachmentId)
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              attachments: prev.attachments.filter((attachment) => attachment.id !== attachmentId),
+            }
+          : prev,
+      )
+      setDetailNotice('Attachment removed.')
+      void reloadCurrentList()
+    } catch (err) {
+      setEditError(getErrorMessage(err, 'Could not remove the attachment.'))
+    } finally {
+      setRemovingAttachment(null)
     }
   }
 
@@ -310,6 +405,61 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       onChange={(event) => setEditContent(event.target.value)}
                     />
                   </div>
+
+                  {selected.attachments.length > 0 && (
+                    <div className="att-existing">
+                      <span className="field-label">Existing attachments</span>
+                      <ul className="att-drafts" aria-label="Existing attachments">
+                        {selected.attachments.map((attachment) => (
+                          <li key={attachment.id} className="att-draft">
+                            <span className="att-draft__icon" aria-hidden="true">
+                              <Icon
+                                name={
+                                  attachment.contentType === 'application/pdf'
+                                    ? 'file-text'
+                                    : 'paperclip'
+                                }
+                                size={18}
+                              />
+                            </span>
+                            <span className="att-draft__info">
+                              <span className="att-draft__name" title={attachment.originalFilename}>
+                                {attachment.originalFilename}
+                              </span>
+                              <span className="att-draft__meta">
+                                {attachment.contentType === 'application/pdf' ? 'PDF' : 'Image'} ·{' '}
+                                {formatFileSize(attachment.fileSize)}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              className="att-draft__remove"
+                              onClick={() => void handleRemoveExistingAttachment(attachment.id)}
+                              disabled={saving || removingAttachment === attachment.id}
+                              aria-label={`Remove ${attachment.originalFilename}`}
+                              title="Remove attachment"
+                            >
+                              <Icon name="close" size={16} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <AttachmentField
+                    items={editAttachments}
+                    onChange={setEditAttachments}
+                    existingCount={selected.attachments.length}
+                    existingBytes={selected.attachments.reduce(
+                      (sum, attachment) => sum + attachment.fileSize,
+                      0,
+                    )}
+                    disabled={saving}
+                    uploading={editProgress !== null}
+                    progress={editProgress}
+                  />
+
                   <div className="q-actions">
                     <button className="btn btn--primary" type="submit" disabled={saving}>
                       {saving ? 'Saving...' : 'Save changes'}
@@ -318,7 +468,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       className="btn btn--secondary"
                       type="button"
                       disabled={saving}
-                      onClick={() => setEditing(false)}
+                      onClick={cancelEdit}
                     >
                       Cancel
                     </button>
@@ -369,6 +519,10 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
                   <h1 className="q-detail-title">{selected.title}</h1>
                   <p className="q-detail-content">{selected.content}</p>
+
+                  {selected.attachments.length > 0 && (
+                    <AttachmentView questionId={selected.id} attachments={selected.attachments} />
+                  )}
 
                   <div className="q-detail-footer">
                     <VoteButtons
@@ -492,6 +646,13 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     onChange={(event) => setContent(event.target.value)}
                   />
                 </div>
+                <AttachmentField
+                  items={createAttachments}
+                  onChange={setCreateAttachments}
+                  disabled={creating}
+                  uploading={createProgress !== null}
+                  progress={createProgress}
+                />
                 <button className="btn btn--accent q-self-start" type="submit" disabled={creating}>
                   <Icon name="plus" size={16} />
                   {creating ? 'Posting...' : 'Post question'}
@@ -619,6 +780,15 @@ function Questions({ user, onLogout }: QuestionsProps) {
                           </span>
                         </div>
                         <div className="q-stats">
+                          {question.attachments.length > 0 && (
+                            <span
+                              className="q-stat"
+                              title={`${question.attachments.length} attachment${question.attachments.length === 1 ? '' : 's'}`}
+                            >
+                              <Icon name="paperclip" size={14} />
+                              {question.attachments.length}
+                            </span>
+                          )}
                           <span className="q-stat" title="Upvotes">
                             <Icon name="thumb-up" size={14} />
                             {question.upvotes}

@@ -21,6 +21,10 @@ frontend/node_modules/
 # Local database credentials. Do not commit this file.
 backend/src/main/resources/application.properties
 
+# ---------------------- Uploaded attachments ----------------------
+uploads/
+backend/uploads/
+
 # ---------------------- Log files ----------------------
 *.log
 

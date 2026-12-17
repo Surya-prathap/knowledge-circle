@@ -30,9 +30,9 @@ export function clearToken(): void {
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 5000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  // Do not set a default Content-Type here. Axios sets application/json for plain
+  // objects, and lets the browser set multipart/form-data with its boundary for FormData.
+  // A fixed application/json default makes axios turn FormData into JSON.
 })
 
 /**
