@@ -25,6 +25,7 @@ import com.knowledgecircle.dto.TagResponse;
 import com.knowledgecircle.dto.VoteResponse;
 import com.knowledgecircle.entity.Answer;
 import com.knowledgecircle.entity.Comment;
+import com.knowledgecircle.entity.NotificationType;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.QuestionFollow;
 import com.knowledgecircle.entity.Tag;
@@ -54,6 +55,7 @@ public class QuestionService {
     private final AttachmentService attachmentService;
     private final QuestionSearchService questionSearchService;
     private final TagService tagService;
+    private final NotificationService notificationService;
 
     public QuestionService(QuestionRepository questionRepository,
                            AnswerRepository answerRepository,
@@ -63,7 +65,8 @@ public class QuestionService {
                            VoteService voteService,
                            AttachmentService attachmentService,
                            QuestionSearchService questionSearchService,
-                           TagService tagService) {
+                           TagService tagService,
+                           NotificationService notificationService) {
         this.questionRepository = questionRepository;
         this.answerRepository = answerRepository;
         this.commentRepository = commentRepository;
@@ -73,6 +76,7 @@ public class QuestionService {
         this.attachmentService = attachmentService;
         this.questionSearchService = questionSearchService;
         this.tagService = tagService;
+        this.notificationService = notificationService;
     }
 
     // READ_COMMITTED lets this transaction see new tags committed by TagCreationService.
@@ -247,7 +251,10 @@ public class QuestionService {
         // 7. Question-tag links. The shared tags stay available for other questions.
         questionRepository.deleteTagLinksByQuestionId(id);
 
-        // 8. The question.
+        // 8. Notifications that point to this question.
+        notificationService.deleteForQuestion(id);
+
+        // 9. The question.
         questionRepository.deleteById(id);
         questionRepository.flush();
 
@@ -315,6 +322,13 @@ public class QuestionService {
 
         if (!followRepository.existsByUserIdAndQuestionId(user.getId(), questionId)) {
             followRepository.save(new QuestionFollow(user, question));
+            notificationService.notify(
+                    NotificationType.QUESTION_FOLLOWED,
+                    question.getUser().getId(),
+                    user.getId(),
+                    questionId,
+                    null,
+                    null);
         }
 
         return new FollowResponse(true);

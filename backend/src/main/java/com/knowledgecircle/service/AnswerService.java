@@ -9,6 +9,7 @@ import com.knowledgecircle.dto.AnswerRequest;
 import com.knowledgecircle.dto.AnswerResponse;
 import com.knowledgecircle.dto.VoteResponse;
 import com.knowledgecircle.entity.Answer;
+import com.knowledgecircle.entity.NotificationType;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.User;
 import com.knowledgecircle.exception.AnswerForbiddenException;
@@ -16,6 +17,7 @@ import com.knowledgecircle.exception.AnswerNotFoundException;
 import com.knowledgecircle.exception.QuestionForbiddenException;
 import com.knowledgecircle.exception.QuestionNotFoundException;
 import com.knowledgecircle.repository.AnswerRepository;
+import com.knowledgecircle.repository.QuestionFollowRepository;
 import com.knowledgecircle.repository.QuestionRepository;
 import com.knowledgecircle.repository.VoteRepository;
 
@@ -30,15 +32,21 @@ public class AnswerService {
     private final QuestionRepository questionRepository;
     private final VoteRepository voteRepository;
     private final VoteService voteService;
+    private final QuestionFollowRepository followRepository;
+    private final NotificationService notificationService;
 
     public AnswerService(AnswerRepository answerRepository,
                          QuestionRepository questionRepository,
                          VoteRepository voteRepository,
-                         VoteService voteService) {
+                         VoteService voteService,
+                         QuestionFollowRepository followRepository,
+                         NotificationService notificationService) {
         this.answerRepository = answerRepository;
         this.questionRepository = questionRepository;
         this.voteRepository = voteRepository;
         this.voteService = voteService;
+        this.followRepository = followRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -48,6 +56,29 @@ public class AnswerService {
 
         Answer answer = new Answer(request.content().trim(), author, question);
         Answer saved = answerRepository.save(answer);
+
+        Long questionOwnerId = question.getUser().getId();
+        notificationService.notify(
+                NotificationType.ANSWER_RECEIVED,
+                questionOwnerId,
+                author.getId(),
+                question.getId(),
+                saved.getId(),
+                null);
+
+        // Followers get one notification each, never the answer author or the question owner twice.
+        for (Long followerId : followRepository.findFollowerIdsByQuestionId(questionId)) {
+            if (followerId.equals(author.getId()) || followerId.equals(questionOwnerId)) {
+                continue;
+            }
+            notificationService.notify(
+                    NotificationType.ANSWER_ON_FOLLOWED_QUESTION,
+                    followerId,
+                    author.getId(),
+                    question.getId(),
+                    saved.getId(),
+                    null);
+        }
 
         return toResponse(saved, author);
     }

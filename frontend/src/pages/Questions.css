@@ -167,6 +167,15 @@
   border-radius: 9px;
 }
 
+.app-mobile-menu__btn {
+  width: 100%;
+  font-family: var(--font-body);
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
 .app-mobile-menu__link--active {
   color: var(--accent-700);
   background-color: var(--accent-50);
@@ -2473,4 +2482,11 @@ button.q-tag--active:hover {
   .q-popular__item {
     min-height: 36px;
   }
+}
+
+/* Brief highlight for an answer or comment opened from a notification. */
+.q-target {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 4px;
+  border-radius: 10px;
 }

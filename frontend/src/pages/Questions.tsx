@@ -20,6 +20,9 @@ import Answers from './Answers'
 import VoteButtons from './VoteButtons'
 import Comments from './Comments'
 import AppHeader from '../components/AppHeader'
+import Notifications from './Notifications'
+import { getUnreadCount } from '../services/notifications'
+import type { NotificationTarget } from '../services/notifications'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
 import AttachmentField from '../components/AttachmentField'
@@ -54,6 +57,8 @@ function preview(text: string): string {
  * No router: the selected question lives in component state.
  */
 function Questions({ user, onLogout }: QuestionsProps) {
+  const [page, setPage] = useState<'questions' | 'notifications'>('questions')
+  const [unreadCount, setUnreadCount] = useState(0)
   const [questions, setQuestions] = useState<Question[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [listReady, setListReady] = useState(false)
@@ -84,6 +89,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   // Details
   const [selected, setSelected] = useState<Question | null>(null)
+  const [detailTarget, setDetailTarget] = useState<NotificationTarget | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError, detailErrorLeaving] = useAutoDismissMessage()
   const [relatedQuestions, setRelatedQuestions] = useState<Question[]>([])
@@ -106,6 +112,32 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   // Ignores older responses when the search text, sort or tab changes quickly.
   const listRequestId = useRef(0)
+
+  // Poll the unread notification count while the user is logged in.
+  useEffect(() => {
+    let active = true
+    async function refreshUnread() {
+      try {
+        const count = await getUnreadCount()
+        if (active) setUnreadCount(count)
+      } catch {
+        // Keep the last known count when a poll fails.
+      }
+    }
+    void refreshUnread()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshUnread()
+    }, 30000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  function openQuestionFromNotification(questionId: number, target?: NotificationTarget) {
+    setPage('questions')
+    void openQuestion(questionId, target ?? null)
+  }
 
   const loadQuestions = useCallback(async () => {
     const requestId = ++listRequestId.current
@@ -284,7 +316,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
     }
   }
 
-  async function openQuestion(id: number) {
+  async function openQuestion(id: number, target: NotificationTarget | null = null) {
+    setDetailTarget(target)
     setDetailLoading(true)
     setDetailError('')
     setDetailNotice('')
@@ -308,6 +341,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   function closeQuestion() {
     setSelected(null)
+    setDetailTarget(null)
     setDetailError('')
     setDetailNotice('')
     setEditing(false)
@@ -489,8 +523,24 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   return (
     <div className="q-page">
-      <AppHeader user={user} onLogout={onLogout} />
+      <AppHeader
+        user={user}
+        onLogout={onLogout}
+        activePage={page}
+        unreadCount={unreadCount}
+        onUnreadCountChange={setUnreadCount}
+        onOpenNotifications={() => setPage('notifications')}
+        onOpenQuestion={openQuestionFromNotification}
+      />
 
+      {page === 'notifications' ? (
+        <Notifications
+          onBack={() => setPage('questions')}
+          onOpenQuestion={openQuestionFromNotification}
+          unreadCount={unreadCount}
+          onUnreadCountChange={setUnreadCount}
+        />
+      ) : (
       <main className={`q-main${selected || detailLoading ? '' : ' q-main--home'}`}>
         {selected ? (
           <div className="q-detail">
@@ -737,8 +787,13 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     questionId={selected.id}
                     questionOwnerId={selected.authorId}
                     user={user}
+                    focusAnswerId={detailTarget?.answerId ?? null}
                   />
-                  <Comments questionId={selected.id} user={user} />
+                  <Comments
+                    questionId={selected.id}
+                    user={user}
+                    focusCommentId={detailTarget?.commentId ?? null}
+                  />
                 </div>
                 </div>
 
@@ -1232,6 +1287,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
           </>
         )}
       </main>
+      )}
     </div>
   )
 }

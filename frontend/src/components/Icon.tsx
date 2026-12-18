@@ -32,6 +32,7 @@ export type IconName =
   | 'file-text'
   | 'download'
   | 'external-link'
+  | 'bell'
 
 interface IconProps {
   name: IconName
@@ -203,6 +204,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M14 4h6v6" />
       <path d="M20 4 11 13" />
       <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+      <path d="M13.7 20a2 2 0 0 1-3.4 0" />
     </>
   ),
 }

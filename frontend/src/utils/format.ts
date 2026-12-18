@@ -18,7 +18,22 @@ export function formatDate(value: string): string {
   })
 }
 
-/** Short date for compact lists, e.g. "Dec 16, 2026". Falls back to full date when invalid. */
+/** Short relative time, e.g. "2 minutes ago". Falls back to a short date after a week. */
+export function formatRelativeTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
+  if (seconds < 45) return 'just now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`
+  return formatShortDate(value)
+}
+
+/** Short date for compact lists, e.g. "Dec 16, 2025". Falls back to full date when invalid. */
 export function formatShortDate(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value

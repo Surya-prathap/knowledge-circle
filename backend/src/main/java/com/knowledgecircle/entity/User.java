@@ -31,6 +31,9 @@ public class User {
     @Column(nullable = false)
     private String passwordHash;
 
+    // Public picture path, for example /uploads/profile/rahul.jpg. Null means show initials.
+    private String profilePicture;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -73,6 +76,14 @@ public class User {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public String getProfilePicture() {
+        return profilePicture;
+    }
+
+    public void setProfilePicture(String profilePicture) {
+        this.profilePicture = profilePicture;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -1,16 +1,31 @@
 import { useEffect, useState } from 'react'
 import type { UserProfile } from '../services/auth'
+import type { NotificationTarget } from '../services/notifications'
 import { initials } from '../utils/format'
 import Brand from './Brand'
 import Icon from './Icon'
+import NotificationBell from './NotificationBell'
 
 interface AppHeaderProps {
   user: UserProfile
   onLogout: () => void
+  activePage?: 'questions' | 'notifications'
+  unreadCount?: number
+  onUnreadCountChange?: (count: number) => void
+  onOpenNotifications?: () => void
+  onOpenQuestion?: (questionId: number, target?: NotificationTarget) => void
 }
 
-/** Sticky top header with brand, the main section link and the signed-in user. */
-function AppHeader({ user, onLogout }: AppHeaderProps) {
+/** Sticky top header with brand, the main section links, notifications and the signed-in user. */
+function AppHeader({
+  user,
+  onLogout,
+  activePage = 'questions',
+  unreadCount = 0,
+  onUnreadCountChange,
+  onOpenNotifications,
+  onOpenQuestion,
+}: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -30,7 +45,10 @@ function AppHeader({ user, onLogout }: AppHeaderProps) {
         <div className="app-header__left">
           <Brand />
           <nav className="app-nav" aria-label="Main">
-            <span className="app-nav__link app-nav__link--active" aria-current="page">
+            <span
+              className={`app-nav__link${activePage === 'questions' ? ' app-nav__link--active' : ''}`}
+              aria-current={activePage === 'questions' ? 'page' : undefined}
+            >
               <Icon name="layers" size={16} />
               Questions
             </span>
@@ -38,6 +56,20 @@ function AppHeader({ user, onLogout }: AppHeaderProps) {
         </div>
 
         <div className="app-header__user">
+          {onUnreadCountChange && (
+            <NotificationBell
+              unreadCount={unreadCount}
+              onUnreadCountChange={onUnreadCountChange}
+              onOpenAll={() => {
+                setMenuOpen(false)
+                onOpenNotifications?.()
+              }}
+              onOpenQuestion={(questionId, target) => {
+                setMenuOpen(false)
+                onOpenQuestion?.(questionId, target)
+              }}
+            />
+          )}
           <div className="app-user" title={`${user.name} · ${user.email}`}>
             <span className="avatar avatar--sm avatar--navy" aria-hidden="true">
               {initials(user.name)}
@@ -81,12 +113,26 @@ function AppHeader({ user, onLogout }: AppHeaderProps) {
             </span>
           </div>
           <span
-            className="app-mobile-menu__link app-mobile-menu__link--active"
-            aria-current="page"
+            className={`app-mobile-menu__link${activePage === 'questions' ? ' app-mobile-menu__link--active' : ''}`}
+            aria-current={activePage === 'questions' ? 'page' : undefined}
           >
             <Icon name="layers" size={16} />
             Questions
           </span>
+          {onOpenNotifications && (
+            <button
+              className={`app-mobile-menu__link app-mobile-menu__btn${activePage === 'notifications' ? ' app-mobile-menu__link--active' : ''}`}
+              type="button"
+              aria-current={activePage === 'notifications' ? 'page' : undefined}
+              onClick={() => {
+                setMenuOpen(false)
+                onOpenNotifications()
+              }}
+            >
+              <Icon name="bell" size={16} />
+              Notifications
+            </button>
+          )}
         </nav>
       )}
     </header>

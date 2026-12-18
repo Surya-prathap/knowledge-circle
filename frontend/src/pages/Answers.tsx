@@ -25,6 +25,7 @@ interface AnswersProps {
   questionId: number
   questionOwnerId: number
   user: UserProfile
+  focusAnswerId?: number | null
 }
 
 type ConfirmAction = { kind: 'accept' | 'unaccept' | 'delete'; answerId: number }
@@ -33,8 +34,9 @@ type ConfirmAction = { kind: 'accept' | 'unaccept' | 'delete'; answerId: number 
  * Answers for one question: list, create form, edit and delete.
  * Only the author of an answer sees its Edit and Delete buttons.
  */
-function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
+function Answers({ questionId, questionOwnerId, user, focusAnswerId = null }: AnswersProps) {
   const [answers, setAnswers] = useState<Answer[]>([])
+  const [highlightedId, setHighlightedId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError, errorLeaving] = useAutoDismissMessage()
   const [notice, setNotice, noticeLeaving] = useAutoDismissMessage()
@@ -76,8 +78,20 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
     setEditError('')
     setAcceptingId(null)
     setConfirm(null)
+    setHighlightedId(null)
     void loadAnswers()
   }, [loadAnswers])
+
+  // Scroll to the answer from a notification and flash it briefly.
+  useEffect(() => {
+    if (focusAnswerId === null || answers.length === 0) return
+    const target = document.getElementById(`answer-${focusAnswerId}`)
+    if (!target) return
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedId(focusAnswerId)
+    const timer = window.setTimeout(() => setHighlightedId(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [focusAnswerId, answers.length])
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -276,7 +290,10 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
           {answers.map((answer) => (
             <li
               key={answer.id}
-              className={`ans-item${answer.accepted ? ' ans-item--accepted' : ''}`}
+              id={`answer-${answer.id}`}
+              className={`ans-item${answer.accepted ? ' ans-item--accepted' : ''}${
+                highlightedId === answer.id ? ' q-target' : ''
+              }`}
             >
               {editingId === answer.id ? (
                 <form className="form" onSubmit={(event) => handleEdit(event, answer.id)} noValidate>

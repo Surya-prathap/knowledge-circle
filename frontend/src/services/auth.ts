@@ -52,6 +52,12 @@ export function getErrorMessage(error: unknown, fallback: string): string {
   }
 
   if (!error.response) {
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return 'The server took too long to respond. Please try again.'
+    }
+    if (error.code === 'ERR_CANCELED') {
+      return fallback
+    }
     return 'Cannot reach the server. Is the backend running on port 8080?'
   }
 
@@ -65,6 +71,16 @@ export function getErrorMessage(error: unknown, fallback: string): string {
     if (messages.length > 0) {
       return messages.join(' ')
     }
+  }
+
+  if (error.response.status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+  if (error.response.status === 403) {
+    return 'You do not have permission to do this.'
+  }
+  if (error.response.status >= 500) {
+    return 'The server could not complete the request. Please try again.'
   }
 
   return fallback

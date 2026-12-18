@@ -30,6 +30,10 @@ public interface QuestionFollowRepository extends JpaRepository<QuestionFollow, 
     List<Long> findFollowedQuestionIds(@Param("userId") Long userId,
                                        @Param("questionIds") List<Long> questionIds);
 
+    /** Ids of users who follow a question. */
+    @Query("select f.user.id from QuestionFollow f where f.question.id = :questionId")
+    List<Long> findFollowerIdsByQuestionId(@Param("questionId") Long questionId);
+
     /** Removes all follows for one question. Used when the question is deleted. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from QuestionFollow f where f.question.id = :questionId")

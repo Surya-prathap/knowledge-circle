@@ -111,6 +111,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 
+    /** 404: the notification id does not exist. */
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleNotificationNotFound(NotificationNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 403: the notification belongs to another user. */
+    @ExceptionHandler(NotificationForbiddenException.class)
+    public ResponseEntity<Map<String, String>> handleNotificationForbidden(NotificationForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+    }
+
     /** 400: an attachment breaks the file rules. */
     @ExceptionHandler(AttachmentValidationException.class)
     public ResponseEntity<Map<String, String>> handleAttachmentValidation(AttachmentValidationException ex) {

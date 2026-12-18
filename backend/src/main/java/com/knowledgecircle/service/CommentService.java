@@ -1,19 +1,24 @@
 package com.knowledgecircle.service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.knowledgecircle.dto.CommentRequest;
 import com.knowledgecircle.dto.CommentResponse;
+import com.knowledgecircle.entity.Answer;
 import com.knowledgecircle.entity.Comment;
+import com.knowledgecircle.entity.NotificationType;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.User;
 import com.knowledgecircle.exception.CommentForbiddenException;
 import com.knowledgecircle.exception.CommentNotFoundException;
 import com.knowledgecircle.exception.CommentReplyNotAllowedException;
 import com.knowledgecircle.exception.QuestionNotFoundException;
+import com.knowledgecircle.repository.AnswerRepository;
 import com.knowledgecircle.repository.CommentRepository;
 import com.knowledgecircle.repository.QuestionRepository;
 
@@ -26,10 +31,17 @@ public class CommentService {
 
     private final CommentRepository commentRepository;
     private final QuestionRepository questionRepository;
+    private final AnswerRepository answerRepository;
+    private final NotificationService notificationService;
 
-    public CommentService(CommentRepository commentRepository, QuestionRepository questionRepository) {
+    public CommentService(CommentRepository commentRepository,
+                          QuestionRepository questionRepository,
+                          AnswerRepository answerRepository,
+                          NotificationService notificationService) {
         this.commentRepository = commentRepository;
         this.questionRepository = questionRepository;
+        this.answerRepository = answerRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -53,6 +65,32 @@ public class CommentService {
 
         Comment comment = new Comment(request.content().trim(), author, question, parent);
         Comment saved = commentRepository.save(comment);
+
+        if (parent != null) {
+            // A reply notifies the author of the parent comment.
+            notificationService.notify(
+                    NotificationType.REPLY_TO_COMMENT,
+                    parent.getUser().getId(),
+                    author.getId(),
+                    questionId,
+                    null,
+                    saved.getId());
+        } else {
+            // Comments belong to a question. Notify each user who answered it, once per comment.
+            Map<Long, Long> answerIdByAuthor = new LinkedHashMap<>();
+            for (Answer answer : answerRepository.findByQuestionIdOrderByCreatedAtAsc(questionId)) {
+                answerIdByAuthor.putIfAbsent(answer.getUser().getId(), answer.getId());
+            }
+            for (Map.Entry<Long, Long> entry : answerIdByAuthor.entrySet()) {
+                notificationService.notify(
+                        NotificationType.COMMENT_ON_ANSWER,
+                        entry.getKey(),
+                        author.getId(),
+                        questionId,
+                        entry.getValue(),
+                        saved.getId());
+            }
+        }
 
         return toResponse(saved);
     }

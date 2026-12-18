@@ -13,6 +13,7 @@ import './Questions.css'
 interface CommentsProps {
   questionId: number
   user: UserProfile
+  focusCommentId?: number | null
 }
 
 /**
@@ -20,8 +21,9 @@ interface CommentsProps {
  * Replies show under their parent comment. One level only.
  * Only the author of a comment or reply sees its Edit and Delete buttons.
  */
-function Comments({ questionId, user }: CommentsProps) {
+function Comments({ questionId, user, focusCommentId = null }: CommentsProps) {
   const [comments, setComments] = useState<Comment[]>([])
+  const [highlightedId, setHighlightedId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError, errorLeaving] = useAutoDismissMessage()
   const [notice, setNotice, noticeLeaving] = useAutoDismissMessage()
@@ -67,8 +69,20 @@ function Comments({ questionId, user }: CommentsProps) {
     setEditingId(null)
     setEditError('')
     setConfirmComment(null)
+    setHighlightedId(null)
     void loadComments()
   }, [loadComments])
+
+  // Scroll to the comment from a notification and flash it briefly.
+  useEffect(() => {
+    if (focusCommentId === null || comments.length === 0) return
+    const target = document.getElementById(`comment-${focusCommentId}`)
+    if (!target) return
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedId(focusCommentId)
+    const timer = window.setTimeout(() => setHighlightedId(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [focusCommentId, comments.length])
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -300,7 +314,11 @@ function Comments({ questionId, user }: CommentsProps) {
             const replies = comments.filter((item) => item.parentId === comment.id)
             const busy = deletingId === comment.id
             return (
-              <li key={comment.id} className="cm-item">
+              <li
+                key={comment.id}
+                id={`comment-${comment.id}`}
+                className={`cm-item${highlightedId === comment.id ? ' q-target' : ''}`}
+              >
                 {editingId === comment.id ? (
                   renderEditForm(comment, 'Edit comment')
                 ) : (
@@ -385,7 +403,11 @@ function Comments({ questionId, user }: CommentsProps) {
                       {replies.length > 0 && (
                         <ul className="cm-replies">
                           {replies.map((reply) => (
-                            <li key={reply.id} className="cm-reply">
+                            <li
+                              key={reply.id}
+                              id={`comment-${reply.id}`}
+                              className={`cm-reply${highlightedId === reply.id ? ' q-target' : ''}`}
+                            >
                               {editingId === reply.id ? (
                                 renderEditForm(reply, 'Edit reply')
                               ) : (

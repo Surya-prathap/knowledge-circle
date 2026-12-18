@@ -94,9 +94,11 @@ class QuestionDeletionIntegrationTest {
             jdbc.update("delete from question_follows where question_id = ?", questionId);
             jdbc.update("delete from answers where question_id = ?", questionId);
             jdbc.update("delete from attachments where question_id = ?", questionId);
+            jdbc.update("delete from notifications where question_id = ?", questionId);
             jdbc.update("delete from questions where id = ?", questionId);
         }
         for (Long userId : userIds) {
+            jdbc.update("delete from notifications where recipient_id = ? or actor_id = ?", userId, userId);
             jdbc.update("delete from votes where user_id = ?", userId);
             jdbc.update("delete from question_follows where user_id = ?", userId);
             jdbc.update("delete from comments where user_id = ?", userId);
