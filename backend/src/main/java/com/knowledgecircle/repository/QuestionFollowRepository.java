@@ -20,8 +20,8 @@ public interface QuestionFollowRepository extends JpaRepository<QuestionFollow, 
     Optional<QuestionFollow> findByUserIdAndQuestionId(Long userId, Long questionId);
 
     /** Questions followed by a user, with the question and its author loaded in the same query. */
-    @Query("select f from QuestionFollow f join fetch f.question q join fetch q.user "
-            + "where f.user.id = :userId order by f.createdAt desc")
+    @Query("select distinct f from QuestionFollow f join fetch f.question q join fetch q.user "
+            + "left join fetch q.tags where f.user.id = :userId order by f.createdAt desc")
     List<QuestionFollow> findByUserIdOrderByCreatedAtDesc(@Param("userId") Long userId);
 
     /** Ids of followed questions among the given question ids. */

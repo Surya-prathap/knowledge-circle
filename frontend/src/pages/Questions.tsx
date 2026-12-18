@@ -26,6 +26,9 @@ import AttachmentField from '../components/AttachmentField'
 import AttachmentView from '../components/AttachmentView'
 import CodeTextarea from '../components/CodeTextarea'
 import ContentWithCode from '../components/ContentWithCode'
+import TagPicker, { tagKey } from '../components/TagPicker'
+import { listPopularTags, listTags } from '../services/tags'
+import type { Tag } from '../services/tags'
 import { deleteAttachment, uploadAttachments } from '../services/attachments'
 import type { DraftAttachment } from '../utils/attachments'
 import { formatFileSize, releaseDrafts } from '../utils/attachments'
@@ -55,16 +58,24 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [listLoading, setListLoading] = useState(true)
   const [listReady, setListReady] = useState(false)
   const [listError, setListError] = useState('')
-  const [view, setView] = useState<'all' | 'following'>('all')
+  const [view, setView] = useState<'all' | 'mine' | 'following'>('all')
   const [followBusy, setFollowBusy] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [searchRelated, setSearchRelated] = useState<Record<number, Question[]>>({})
   const [sort, setSort] = useState<QuestionSort>('newest')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+
+  // Tag data for the picker and the popular tags panel
+  const [availableTags, setAvailableTags] = useState<Tag[]>([])
+  const [popularTags, setPopularTags] = useState<Tag[]>([])
+  const [tagsLoading, setTagsLoading] = useState(true)
+  const [tagsError, setTagsError] = useState('')
 
   // Create form
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [createTags, setCreateTags] = useState<string[]>([])
   const [createError, setCreateError, createErrorLeaving] = useAutoDismissMessage()
   const [createSuccess, setCreateSuccess, createSuccessLeaving] = useAutoDismissMessage()
   const [creating, setCreating] = useState(false)
@@ -83,6 +94,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [editing, setEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const [editContent, setEditContent] = useState('')
+  const [editTags, setEditTags] = useState<string[]>([])
   const [editError, setEditError, editErrorLeaving] = useAutoDismissMessage()
   const [saving, setSaving] = useState(false)
   const [editAttachments, setEditAttachments] = useState<DraftAttachment[]>([])
@@ -97,11 +109,12 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
   const loadQuestions = useCallback(async () => {
     const requestId = ++listRequestId.current
+    const scope = view === 'mine' ? 'mine' : 'others'
     setListLoading(true)
     setListError('')
     try {
       if (search) {
-        const results = await searchQuestions(search, sort)
+        const results = await searchQuestions(search, sort, 50, scope, selectedTags)
         if (requestId !== listRequestId.current) return
         setQuestions(results.map((result) => result.question))
         setSearchRelated(
@@ -110,7 +123,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
           ),
         )
       } else {
-        const loaded = await listQuestions(undefined, sort)
+        const loaded = await listQuestions(undefined, sort, scope, selectedTags)
         if (requestId !== listRequestId.current) return
         setQuestions(loaded)
         setSearchRelated({})
@@ -124,14 +137,14 @@ function Questions({ user, onLogout }: QuestionsProps) {
         setListReady(true)
       }
     }
-  }, [search, sort])
+  }, [search, sort, selectedTags, view])
 
   const loadFollowed = useCallback(async () => {
     const requestId = ++listRequestId.current
     setListLoading(true)
     setListError('')
     try {
-      const loaded = await listFollowedQuestions()
+      const loaded = await listFollowedQuestions(selectedTags)
       if (requestId !== listRequestId.current) return
       setQuestions(loaded)
       setSearchRelated({})
@@ -144,17 +157,35 @@ function Questions({ user, onLogout }: QuestionsProps) {
         setListReady(true)
       }
     }
+  }, [selectedTags])
+
+  const loadTags = useCallback(async () => {
+    setTagsLoading(true)
+    setTagsError('')
+    try {
+      const [all, popular] = await Promise.all([listTags(), listPopularTags(8)])
+      setAvailableTags(all)
+      setPopularTags(popular)
+    } catch (err) {
+      setTagsError(getErrorMessage(err, 'Could not load tags.'))
+    } finally {
+      setTagsLoading(false)
+    }
   }, [])
 
   useEffect(() => {
-    if (view === 'all') void loadQuestions()
-    else void loadFollowed()
+    void loadTags()
+  }, [loadTags])
+
+  useEffect(() => {
+    if (view === 'following') void loadFollowed()
+    else void loadQuestions()
   }, [view, loadQuestions, loadFollowed])
 
   // Live search: wait until typing stops before running the search.
   // The cleanup cancels the timer on tab change, unmount or a new keystroke.
   useEffect(() => {
-    if (view !== 'all') return
+    if (view === 'following') return
     const nextSearch = searchInput.trim()
     if (nextSearch === search) return
     const timer = window.setTimeout(() => setSearch(nextSearch), 350)
@@ -191,8 +222,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
   }, [selected?.id])
 
   async function reloadCurrentList() {
-    if (view === 'all') await loadQuestions()
-    else await loadFollowed()
+    if (view === 'following') await loadFollowed()
+    else await loadQuestions()
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -207,7 +238,11 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
     setCreating(true)
     try {
-      const created = await createQuestion({ title: title.trim(), content: content.trim() })
+      const created = await createQuestion({
+        title: title.trim(),
+        content: content.trim(),
+        tags: createTags,
+      })
 
       let attachmentNote = ''
       if (createAttachments.length > 0) {
@@ -223,20 +258,24 @@ function Questions({ user, onLogout }: QuestionsProps) {
           const message = getErrorMessage(uploadError, 'Could not upload the attachments.')
           setTitle('')
           setContent('')
+          setCreateTags([])
           releaseDrafts(createAttachments)
           setCreateAttachments([])
           setCreateError(`The question was posted, but the attachments were not uploaded. ${message}`)
-          if (view === 'all') await loadQuestions()
+          void loadTags()
+          if (view !== 'following') await loadQuestions()
           return
         }
       }
 
       setTitle('')
       setContent('')
+      setCreateTags([])
       releaseDrafts(createAttachments)
       setCreateAttachments([])
       setCreateSuccess(`Question posted${attachmentNote}.`)
-      if (view === 'all') await loadQuestions()
+      void loadTags()
+      if (view !== 'following') await loadQuestions()
     } catch (err) {
       setCreateError(getErrorMessage(err, 'Could not create the question.'))
     } finally {
@@ -273,6 +312,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     setDetailNotice('')
     setEditing(false)
     setEditError('')
+    setEditTags([])
     setConfirmDelete(false)
     clearEditAttachments()
   }
@@ -280,6 +320,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
   function startEdit(question: Question) {
     setEditTitle(question.title)
     setEditContent(question.content)
+    setEditTags(question.tags.map((tag) => tag.name))
     setEditError('')
     setDetailNotice('')
     clearEditAttachments()
@@ -289,6 +330,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
   function cancelEdit() {
     clearEditAttachments()
     setEditError('')
+    setEditTags([])
     setEditing(false)
   }
 
@@ -307,6 +349,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
       let updated = await updateQuestion(selected.id, {
         title: editTitle.trim(),
         content: editContent.trim(),
+        tags: editTags,
       })
 
       if (editAttachments.length > 0) {
@@ -323,7 +366,9 @@ function Questions({ user, onLogout }: QuestionsProps) {
       releaseDrafts(editAttachments)
       setEditAttachments([])
       setEditing(false)
+      setEditTags([])
       setDetailNotice('Question updated.')
+      void loadTags()
       void reloadCurrentList()
     } catch (err) {
       setEditError(getErrorMessage(err, 'Could not update the question.'))
@@ -369,6 +414,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     try {
       await deleteQuestion(question.id)
       closeQuestion()
+      void loadTags()
       await reloadCurrentList()
     } catch (err) {
       setDetailError(getErrorMessage(err, 'Could not delete the question.'))
@@ -408,6 +454,26 @@ function Questions({ user, onLogout }: QuestionsProps) {
   function clearSearch() {
     setSearchInput('')
     if (search !== '') setSearch('')
+  }
+
+  function toggleTag(name: string) {
+    const key = tagKey(name)
+    setSelectedTags((prev) =>
+      prev.some((tag) => tagKey(tag) === key)
+        ? prev.filter((tag) => tagKey(tag) !== key)
+        : [...prev, name],
+    )
+  }
+
+  function isTagSelected(name: string) {
+    const key = tagKey(name)
+    return selectedTags.some((tag) => tagKey(tag) === key)
+  }
+
+  function handleTagFromDetail(name: string) {
+    closeQuestion()
+    toggleTag(name)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function handleQuestionVoteUpdated(summary: VoteSummary) {
@@ -486,6 +552,18 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       rows={6}
                       value={editContent}
                       onChange={(event) => setEditContent(event.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-tags">
+                      Tags <span className="q-optional">(optional)</span>
+                    </label>
+                    <TagPicker
+                      id="edit-tags"
+                      selected={editTags}
+                      available={availableTags}
+                      onChange={setEditTags}
+                      disabled={saving}
                     />
                   </div>
 
@@ -603,6 +681,22 @@ function Questions({ user, onLogout }: QuestionsProps) {
 
                   <h1 className="q-detail-title">{selected.title}</h1>
                   <ContentWithCode content={selected.content} className="q-detail-content" />
+
+                  {selected.tags.length > 0 && (
+                    <div className="q-tags q-detail-tags" aria-label="Tags">
+                      {selected.tags.map((tag) => (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          className={`q-tag${isTagSelected(tag.name) ? ' q-tag--active' : ''}`}
+                          title={`Show questions tagged ${tag.name}`}
+                          onClick={() => handleTagFromDetail(tag.name)}
+                        >
+                          {tag.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {selected.attachments.length > 0 && (
                     <AttachmentView questionId={selected.id} attachments={selected.attachments} />
@@ -794,6 +888,18 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     onChange={(event) => setContent(event.target.value)}
                   />
                 </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="question-tags">
+                    Tags <span className="q-optional">(optional)</span>
+                  </label>
+                  <TagPicker
+                    id="question-tags"
+                    selected={createTags}
+                    available={availableTags}
+                    onChange={setCreateTags}
+                    disabled={creating}
+                  />
+                </div>
                 <AttachmentField
                   items={createAttachments}
                   onChange={setCreateAttachments}
@@ -807,11 +913,64 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </button>
               </form>
             </section>
+
+            <section className="q-panel q-popular" aria-labelledby="popular-tags-title">
+              <div className="q-popular__head">
+                <h2 className="q-panel__title q-popular__title" id="popular-tags-title">
+                  Popular Tags
+                </h2>
+                {!tagsLoading && !tagsError && popularTags.length > 0 && (
+                  <span className="q-count">{popularTags.length}</span>
+                )}
+              </div>
+              {tagsLoading && (
+                <div className="q-popular__state" role="status">
+                  <span className="spinner spinner--sm" aria-hidden="true" />
+                  Loading tags...
+                </div>
+              )}
+              {!tagsLoading && tagsError && (
+                <p className="q-popular__state q-popular__state--error" role="alert">
+                  <span>{tagsError}</span>
+                  <button className="q-link-btn" type="button" onClick={() => void loadTags()}>
+                    Retry
+                  </button>
+                </p>
+              )}
+              {!tagsLoading && !tagsError && popularTags.length === 0 && (
+                <p className="q-popular__state">
+                  No tags yet. Add tags when you ask a question.
+                </p>
+              )}
+              {!tagsLoading && !tagsError && popularTags.length > 0 && (
+                <ul className="q-popular__list">
+                  {popularTags.map((tag) => (
+                    <li key={tag.id}>
+                      <button
+                        type="button"
+                        className={`q-popular__item${isTagSelected(tag.name) ? ' q-popular__item--active' : ''}`}
+                        title={`Show questions tagged ${tag.name}`}
+                        onClick={() => toggleTag(tag.name)}
+                      >
+                        <span className="q-popular__name">{tag.name}</span>
+                        <span className="q-popular__count" title={`${tag.questionCount} question${tag.questionCount === 1 ? '' : 's'}`}>
+                          {tag.questionCount}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
             </div>
 
-            <section className="q-browse" aria-label="All questions">
+            <section className="q-browse" aria-label="Questions">
               <h2 className="q-browse__title">
-                {view === 'following' ? 'Followed Questions' : 'All Questions'}
+                {view === 'following'
+                  ? 'Followed Questions'
+                  : view === 'mine'
+                    ? 'My Questions'
+                    : 'All Questions'}
               </h2>
               <div className="q-toolbar">
                 <div className="q-tabs" role="tablist" aria-label="Question lists">
@@ -825,6 +984,15 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     All Questions
                   </button>
                   <button
+                    className={`q-tab${view === 'mine' ? ' q-tab--active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'mine'}
+                    onClick={() => setView('mine')}
+                  >
+                    My Questions
+                  </button>
+                  <button
                     className={`q-tab${view === 'following' ? ' q-tab--active' : ''}`}
                     type="button"
                     role="tab"
@@ -835,7 +1003,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   </button>
                 </div>
 
-                {view === 'all' && (
+                {view !== 'following' && (
                   <form
                     className="q-search"
                     onSubmit={(event) => event.preventDefault()}
@@ -857,8 +1025,12 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       )}
                       <input
                         className="field-input"
-                        aria-label="Search questions"
-                        placeholder="Search by keywords, title or content"
+                        aria-label={view === 'mine' ? 'Search my questions' : 'Search questions'}
+                        placeholder={
+                          view === 'mine'
+                            ? 'Search my questions by keywords, title or content'
+                            : 'Search by keywords, title or content'
+                        }
                         value={searchInput}
                         onChange={(event) => setSearchInput(event.target.value)}
                       />
@@ -887,10 +1059,37 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 )}
               </div>
 
+              {selectedTags.length > 0 && (
+                <div className="q-tag-filter" aria-label="Active tag filters">
+                  <span className="q-tag-filter__label">Filtered by tags</span>
+                  <div className="q-tags">
+                    {selectedTags.map((name) => (
+                      <button
+                        key={tagKey(name)}
+                        type="button"
+                        className="q-tag q-tag--active q-tag--chip"
+                        title={`Remove ${name} filter`}
+                        onClick={() => toggleTag(name)}
+                      >
+                        <span className="q-tag__text">{name}</span>
+                        <Icon name="close" size={12} />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="q-tag-filter__clear"
+                    type="button"
+                    onClick={() => setSelectedTags([])}
+                  >
+                    Clear tags
+                  </button>
+                </div>
+              )}
+
               {listLoading && !listReady && (
                 <div className="loading-state" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  {view === 'all' && search !== '' ? 'Searching questions...' : 'Loading questions...'}
+                  {view !== 'following' && search !== '' ? 'Searching questions...' : 'Loading questions...'}
                 </div>
               )}
               {listError && (
@@ -905,18 +1104,26 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     <Icon name="inbox" size={20} />
                   </span>
                   <p className="empty-state__title">
-                    {view === 'following'
-                      ? 'No followed questions yet'
-                      : search !== ''
-                        ? 'No matching questions'
-                        : 'No questions yet'}
+                    {selectedTags.length > 0
+                      ? 'No matching questions'
+                      : view === 'following'
+                        ? 'No followed questions yet'
+                        : search !== ''
+                          ? 'No matching questions'
+                          : view === 'mine'
+                            ? 'No questions yet'
+                            : 'No questions from others yet'}
                   </p>
                   <p className="empty-state__text">
-                    {view === 'following'
-                      ? 'Open a question and select Follow to keep it here.'
-                      : search !== ''
-                        ? 'No questions match your search. Try other words or clear the search.'
-                        : 'Be the first to ask. Use the form above to start a discussion.'}
+                    {selectedTags.length > 0
+                      ? 'No questions match the selected tags in this list. Remove a tag or clear the tag filter.'
+                      : view === 'following'
+                        ? 'Open a question and select Follow to keep it here.'
+                        : search !== ''
+                          ? 'No questions match your search. Try other words or clear the search.'
+                          : view === 'mine'
+                            ? 'You have not posted any questions yet. Use the form above to ask your first question.'
+                            : 'No other users have posted questions yet. Check back later.'}
                   </p>
                 </div>
               )}
@@ -932,6 +1139,21 @@ function Questions({ user, onLogout }: QuestionsProps) {
                         {question.title}
                       </button>
                       <p className="q-preview">{preview(question.content)}</p>
+                      {question.tags.length > 0 && (
+                        <div className="q-tags">
+                          {question.tags.map((tag) => (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              className={`q-tag${isTagSelected(tag.name) ? ' q-tag--active' : ''}`}
+                              title={`Show questions tagged ${tag.name}`}
+                              onClick={() => toggleTag(tag.name)}
+                            >
+                              {tag.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="q-item__foot">
                         <div className="q-author q-author--compact">
                           <span className="avatar avatar--sm" aria-hidden="true">
@@ -974,7 +1196,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                           )}
                         </div>
                       </div>
-                      {view === 'all' && search !== '' &&
+                      {view !== 'following' && search !== '' &&
                         (searchRelated[question.id] ?? []).length > 0 && (
                           <div className="q-related">
                             <span className="q-related__label">

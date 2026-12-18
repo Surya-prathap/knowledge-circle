@@ -217,6 +217,57 @@ class QuestionSearchIntegrationTest {
     }
 
     @Test
+    void listScopeSeparatesOwnQuestionsFromOtherUsers() throws Exception {
+        User alice = createUser("alice");
+        User bob = createUser("bob");
+        long aliceQuestion = createQuestion(alice, "Alice " + uniqueToken(), "content");
+        long bobQuestion = createQuestion(bob, "Bob " + uniqueToken(), "content");
+
+        // Alice's All Questions excludes her own question and includes Bob's.
+        JsonNode aliceAll = getJson(get("/api/questions").param("scope", "others"), alice);
+        List<Long> aliceAllIds = questionIds(aliceAll);
+        assertTrue(aliceAllIds.contains(bobQuestion));
+        assertFalse(aliceAllIds.contains(aliceQuestion));
+
+        // Alice's My Questions contains only her own question.
+        JsonNode aliceMine = getJson(get("/api/questions").param("scope", "mine"), alice);
+        assertEquals(List.of(aliceQuestion), questionIds(aliceMine));
+
+        // Bob sees Alice's question in All Questions and only his own in My Questions.
+        JsonNode bobAll = getJson(get("/api/questions").param("scope", "others"), bob);
+        List<Long> bobAllIds = questionIds(bobAll);
+        assertTrue(bobAllIds.contains(aliceQuestion));
+        assertFalse(bobAllIds.contains(bobQuestion));
+
+        JsonNode bobMine = getJson(get("/api/questions").param("scope", "mine"), bob);
+        assertEquals(List.of(bobQuestion), questionIds(bobMine));
+    }
+
+    @Test
+    void searchScopeSeparatesOwnQuestionsFromOtherUsers() throws Exception {
+        User alice = createUser("alice");
+        User bob = createUser("bob");
+        String token = uniqueToken();
+        long aliceQuestion = createQuestion(alice, "Alice " + token, "same");
+        long bobQuestion = createQuestion(bob, "Bob " + token, "same");
+
+        JsonNode aliceAll = getJson(get("/api/questions/search")
+                .param("q", token).param("scope", "others"), alice);
+        List<Long> aliceAllIds = searchResultIds(aliceAll);
+        assertTrue(aliceAllIds.contains(bobQuestion));
+        assertFalse(aliceAllIds.contains(aliceQuestion));
+
+        JsonNode aliceMine = getJson(get("/api/questions/search")
+                .param("q", token).param("scope", "mine"), alice);
+        assertEquals(List.of(aliceQuestion), searchResultIds(aliceMine));
+        assertEquals(0, aliceMine.get(0).get("related").size());
+
+        JsonNode bobMine = getJson(get("/api/questions/search")
+                .param("q", token).param("scope", "mine"), bob);
+        assertEquals(List.of(bobQuestion), searchResultIds(bobMine));
+    }
+
+    @Test
     void relatedEndpointRanksByTitleThenContentAndExcludesSelfAndUnrelated() throws Exception {
         User user = createUser("owner");
         String token = uniqueToken();

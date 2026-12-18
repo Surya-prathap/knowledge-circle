@@ -99,6 +99,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
     }
 
+    /** 404: the tag id does not exist. */
+    @ExceptionHandler(TagNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleTagNotFound(TagNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    /** 400: a tag name or tag count breaks the rules. */
+    @ExceptionHandler(TagValidationException.class)
+    public ResponseEntity<Map<String, String>> handleTagValidation(TagValidationException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
     /** 400: an attachment breaks the file rules. */
     @ExceptionHandler(AttachmentValidationException.class)
     public ResponseEntity<Map<String, String>> handleAttachmentValidation(AttachmentValidationException ex) {

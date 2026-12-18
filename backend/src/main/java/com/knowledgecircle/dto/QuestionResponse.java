@@ -19,5 +19,6 @@ public record QuestionResponse(
         long downvotes,
         int userVote,
         boolean following,
-        List<AttachmentResponse> attachments) {
+        List<AttachmentResponse> attachments,
+        List<TagResponse> tags) {
 }

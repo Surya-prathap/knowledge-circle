@@ -1,14 +1,17 @@
 package com.knowledgecircle.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -18,11 +21,13 @@ import com.knowledgecircle.dto.FollowResponse;
 import com.knowledgecircle.dto.QuestionRequest;
 import com.knowledgecircle.dto.QuestionResponse;
 import com.knowledgecircle.dto.SearchResultResponse;
+import com.knowledgecircle.dto.TagResponse;
 import com.knowledgecircle.dto.VoteResponse;
 import com.knowledgecircle.entity.Answer;
 import com.knowledgecircle.entity.Comment;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.QuestionFollow;
+import com.knowledgecircle.entity.Tag;
 import com.knowledgecircle.entity.User;
 import com.knowledgecircle.entity.Vote;
 import com.knowledgecircle.exception.QuestionForbiddenException;
@@ -48,6 +53,7 @@ public class QuestionService {
     private final VoteService voteService;
     private final AttachmentService attachmentService;
     private final QuestionSearchService questionSearchService;
+    private final TagService tagService;
 
     public QuestionService(QuestionRepository questionRepository,
                            AnswerRepository answerRepository,
@@ -56,7 +62,8 @@ public class QuestionService {
                            QuestionFollowRepository followRepository,
                            VoteService voteService,
                            AttachmentService attachmentService,
-                           QuestionSearchService questionSearchService) {
+                           QuestionSearchService questionSearchService,
+                           TagService tagService) {
         this.questionRepository = questionRepository;
         this.answerRepository = answerRepository;
         this.commentRepository = commentRepository;
@@ -65,13 +72,19 @@ public class QuestionService {
         this.voteService = voteService;
         this.attachmentService = attachmentService;
         this.questionSearchService = questionSearchService;
+        this.tagService = tagService;
     }
 
+    // READ_COMMITTED lets this transaction see new tags committed by TagCreationService.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public QuestionResponse create(QuestionRequest request, User author) {
+        // Resolve tags first so a bad tag rejects the whole request before any row is written.
+        List<Tag> tags = tagService.resolveTags(request.tags());
         Question question = new Question(
                 request.title().trim(),
                 request.content().trim(),
                 author);
+        question.setTags(new LinkedHashSet<>(tags));
 
         Question saved = questionRepository.save(question);
 
@@ -84,7 +97,36 @@ public class QuestionService {
      */
     @Transactional(readOnly = true)
     public List<QuestionResponse> findAll(User user, String search, String sort) {
-        return toResponses(questionSearchService.search(search, sort), user);
+        return findAll(user, search, sort, "all");
+    }
+
+    /** Lists questions filtered by scope: "mine", "others", or all when empty. */
+    @Transactional(readOnly = true)
+    public List<QuestionResponse> findAll(User user, String search, String sort, String scope) {
+        return findAll(user, search, sort, scope, List.of());
+    }
+
+    /** Lists questions filtered by scope and tag keys (questions must have every tag). */
+    @Transactional(readOnly = true)
+    public List<QuestionResponse> findAll(User user, String search, String sort, String scope,
+                                          List<String> tagKeys) {
+        return toResponses(
+                questionSearchService.search(search, sort, user.getId(), scope, tagKeys), user);
+    }
+
+    /** Questions that have one tag, with the same search, sort, scope and tag options. */
+    @Transactional(readOnly = true)
+    public List<QuestionResponse> findByTag(Long tagId, User user, String search, String sort,
+                                            String scope, List<String> tagKeys) {
+        String tagKey = tagService.requireTag(tagId).getNormalizedName();
+        List<String> keys = new ArrayList<>();
+        keys.add(tagKey);
+        for (String key : tagKeys) {
+            if (!key.equals(tagKey)) {
+                keys.add(key);
+            }
+        }
+        return findAll(user, search, sort, scope, keys);
     }
 
     /** Questions related to one question, best match first. 404 when the question is missing. */
@@ -96,7 +138,24 @@ public class QuestionService {
     /** Smart search results, each with related questions. */
     @Transactional(readOnly = true)
     public List<SearchResultResponse> searchWithRelated(User user, String query, Integer limit, String sort) {
-        List<QuestionSearchService.SearchHit> hits = questionSearchService.searchWithRelated(query, limit, sort);
+        return searchWithRelated(user, query, limit, sort, "all");
+    }
+
+    /** Smart search results filtered by scope: "mine", "others", or all when empty. */
+    @Transactional(readOnly = true)
+    public List<SearchResultResponse> searchWithRelated(User user, String query, Integer limit,
+                                                        String sort, String scope) {
+        return searchWithRelated(user, query, limit, sort, scope, List.of());
+    }
+
+    /** Smart search results filtered by scope and tag keys. */
+    @Transactional(readOnly = true)
+    public List<SearchResultResponse> searchWithRelated(User user, String query, Integer limit,
+                                                        String sort, String scope,
+                                                        List<String> tagKeys) {
+        List<QuestionSearchService.SearchHit> hits =
+                questionSearchService.searchWithRelated(
+                        query, limit, sort, user.getId(), scope, tagKeys);
         if (hits.isEmpty()) {
             return List.of();
         }
@@ -131,12 +190,19 @@ public class QuestionService {
         return toResponse(question, user);
     }
 
-    @Transactional
+    // READ_COMMITTED lets this transaction see new tags committed by TagCreationService.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public QuestionResponse update(Long id, QuestionRequest request, User user) {
         Question question = findOwned(id, user);
 
         question.setTitle(request.title().trim());
         question.setContent(request.content().trim());
+
+        // A missing tags field keeps the current tags. An empty list removes them all.
+        if (request.tags() != null) {
+            List<Tag> tags = tagService.resolveTags(request.tags());
+            question.setTags(new LinkedHashSet<>(tags));
+        }
 
         // Flush now so @PreUpdate fills updatedAt before the response is built.
         Question saved = questionRepository.saveAndFlush(question);
@@ -178,7 +244,10 @@ public class QuestionService {
         // 6. Attachment records. File names are kept for deletion after commit.
         List<String> attachmentFiles = attachmentService.removeAllForQuestion(id);
 
-        // 7. The question.
+        // 7. Question-tag links. The shared tags stay available for other questions.
+        questionRepository.deleteTagLinksByQuestionId(id);
+
+        // 8. The question.
         questionRepository.deleteById(id);
         questionRepository.flush();
 
@@ -267,9 +336,34 @@ public class QuestionService {
     /** Questions followed by the user, most recently followed first. */
     @Transactional(readOnly = true)
     public List<QuestionResponse> findFollowed(User user) {
+        return findFollowed(user, List.of());
+    }
+
+    /** Followed questions that have every selected tag. */
+    @Transactional(readOnly = true)
+    public List<QuestionResponse> findFollowed(User user, List<String> tagKeys) {
+        Set<String> required = new HashSet<>();
+        if (tagKeys != null) {
+            for (String key : tagKeys) {
+                String normalized = TagService.keyOf(key);
+                if (!normalized.isEmpty()) {
+                    required.add(normalized);
+                }
+            }
+        }
         List<Question> questions = followRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
                 .map(QuestionFollow::getQuestion)
+                .filter(question -> {
+                    if (required.isEmpty()) {
+                        return true;
+                    }
+                    Set<String> own = new HashSet<>();
+                    for (Tag tag : question.getTags()) {
+                        own.add(tag.getNormalizedName());
+                    }
+                    return own.containsAll(required);
+                })
                 .toList();
         return toResponses(questions, user);
     }
@@ -334,7 +428,8 @@ public class QuestionService {
                             counts[1],
                             userVotes.getOrDefault(question.getId(), 0),
                             followed.contains(question.getId()),
-                            attachments.getOrDefault(question.getId(), List.of()));
+                            attachments.getOrDefault(question.getId(), List.of()),
+                            toTagResponses(question.getTags()));
                 })
                 .toList();
     }
@@ -355,6 +450,18 @@ public class QuestionService {
                 votes.downvotes(),
                 votes.userVote(),
                 followRepository.existsByUserIdAndQuestionId(viewer.getId(), question.getId()),
-                attachments);
+                attachments,
+                toTagResponses(question.getTags()));
+    }
+
+    /** Tags sorted by name so every response shows them in the same order. */
+    private static List<TagResponse> toTagResponses(Set<Tag> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return List.of();
+        }
+        return tags.stream()
+                .sorted(Comparator.comparing(Tag::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(tag -> new TagResponse(tag.getId(), tag.getName()))
+                .toList();
     }
 }

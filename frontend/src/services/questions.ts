@@ -15,16 +15,27 @@ export interface Question {
   userVote: number
   following: boolean
   attachments: Attachment[]
+  tags: QuestionTag[]
+}
+
+/** One tag attached to a question. */
+export interface QuestionTag {
+  id: number
+  name: string
 }
 
 /** Body of POST /api/questions and PUT /api/questions/{id}. */
 export interface QuestionInput {
   title: string
   content: string
+  tags?: string[]
 }
 
 /** Sort order for the question list. */
 export type QuestionSort = 'newest' | 'oldest'
+
+/** Author filter for question lists and search. */
+export type QuestionScope = 'all' | 'mine' | 'others'
 
 /** One smart-search result together with its related questions. */
 export interface QuestionSearchResult {
@@ -36,9 +47,13 @@ export interface QuestionSearchResult {
 export async function listQuestions(
   search?: string,
   sort: QuestionSort = 'newest',
+  scope: QuestionScope = 'all',
+  tags: string[] = [],
 ): Promise<Question[]> {
   const params: Record<string, string> = { sort }
   if (search && search.trim()) params.search = search.trim()
+  if (scope !== 'all') params.scope = scope
+  if (tags.length > 0) params.tags = tags.join(',')
   const { data } = await api.get<Question[]>('/questions', { params })
   return data
 }
@@ -51,10 +66,13 @@ export async function searchQuestions(
   query: string,
   sort: QuestionSort = 'newest',
   limit = 50,
+  scope: QuestionScope = 'all',
+  tags: string[] = [],
 ): Promise<QuestionSearchResult[]> {
-  const { data } = await api.get<QuestionSearchResult[]>('/questions/search', {
-    params: { q: query.trim(), sort, limit },
-  })
+  const params: Record<string, string | number> = { q: query.trim(), sort, limit }
+  if (scope !== 'all') params.scope = scope
+  if (tags.length > 0) params.tags = tags.join(',')
+  const { data } = await api.get<QuestionSearchResult[]>('/questions/search', { params })
   return data
 }
 
@@ -87,9 +105,11 @@ export async function deleteQuestion(id: number): Promise<void> {
   await api.delete(`/questions/${id}`)
 }
 
-/** GET /api/questions/following, most recently followed first. */
-export async function listFollowedQuestions(): Promise<Question[]> {
-  const { data } = await api.get<Question[]>('/questions/following')
+/** GET /api/questions/following, most recently followed first. Optional tag filter. */
+export async function listFollowedQuestions(tags: string[] = []): Promise<Question[]> {
+  const params: Record<string, string> = {}
+  if (tags.length > 0) params.tags = tags.join(',')
+  const { data } = await api.get<Question[]>('/questions/following', { params })
   return data
 }
 

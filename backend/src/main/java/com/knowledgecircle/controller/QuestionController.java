@@ -21,6 +21,7 @@ import com.knowledgecircle.dto.QuestionResponse;
 import com.knowledgecircle.dto.SearchResultResponse;
 import com.knowledgecircle.entity.User;
 import com.knowledgecircle.service.QuestionService;
+import com.knowledgecircle.service.TagService;
 
 import jakarta.validation.Valid;
 
@@ -51,20 +52,29 @@ public class QuestionController {
      * 200 with questions. With no search, newest first by default. 401 when not logged in.
      * search matches keywords in the title and content, ranked by relevance.
      * sort is "newest" or "oldest" and is also the tie-breaker for equal relevance.
+     * scope is "mine" for the user's own questions, "others" to exclude them,
+     * or empty for all questions. tags is a comma-separated list of tag names;
+     * a question must have every listed tag.
      */
     @GetMapping
     public ResponseEntity<List<QuestionResponse>> list(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String tags,
             Authentication authentication) {
         User user = (User) authentication.getPrincipal();
-        return ResponseEntity.ok(questionService.findAll(user, search, sort));
+        return ResponseEntity.ok(questionService.findAll(
+                user, search, sort, scope, TagService.filterKeys(tags)));
     }
 
     /**
      * 200 with smart-search results, each with up to 3 related questions. 401 when not logged in.
      * q is the search text. limit caps the number of results (default 20, max 50).
      * sort is "newest" or "oldest" and is the tie-breaker for equal relevance.
+     * scope is "mine" for the user's own questions, "others" to exclude them,
+     * or empty for all questions. tags is a comma-separated list of tag names;
+     * a question must have every listed tag.
      * An empty q returns newest questions first.
      */
     @GetMapping("/search")
@@ -72,16 +82,24 @@ public class QuestionController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) String tags,
             Authentication authentication) {
         User user = (User) authentication.getPrincipal();
-        return ResponseEntity.ok(questionService.searchWithRelated(user, q, limit, sort));
+        return ResponseEntity.ok(questionService.searchWithRelated(
+                user, q, limit, sort, scope, TagService.filterKeys(tags)));
     }
 
-    /** 200 with the questions the logged-in user follows. 401 when not logged in. */
+    /**
+     * 200 with the questions the logged-in user follows. 401 when not logged in.
+     * tags is an optional comma-separated tag filter.
+     */
     @GetMapping("/following")
-    public ResponseEntity<List<QuestionResponse>> following(Authentication authentication) {
+    public ResponseEntity<List<QuestionResponse>> following(
+            @RequestParam(required = false) String tags,
+            Authentication authentication) {
         User user = (User) authentication.getPrincipal();
-        return ResponseEntity.ok(questionService.findFollowed(user));
+        return ResponseEntity.ok(questionService.findFollowed(user, TagService.filterKeys(tags)));
     }
 
     /** 200 with one question. 404 when the id does not exist. 401 when not logged in. */
