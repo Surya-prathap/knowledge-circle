@@ -2,7 +2,9 @@ package com.knowledgecircle.service;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,6 +122,22 @@ public class AttachmentService {
                 .stream()
                 .map(attachment -> toResponse(attachment, questionId))
                 .toList();
+    }
+
+    /** Attachments of several questions, grouped by question id. Uses one query. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<AttachmentResponse>> findByQuestions(List<Long> questionIds) {
+        if (questionIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, List<AttachmentResponse>> grouped = new HashMap<>();
+        for (Attachment attachment : attachmentRepository.findByQuestionIdsWithQuestion(questionIds)) {
+            Long questionId = attachment.getQuestion().getId();
+            grouped.computeIfAbsent(questionId, key -> new ArrayList<>())
+                    .add(toResponse(attachment, questionId));
+        }
+        return grouped;
     }
 
     /** Removes one attachment from a question. Only the question owner may call this. */

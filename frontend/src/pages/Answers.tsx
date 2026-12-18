@@ -16,6 +16,7 @@ import VoteButtons from './VoteButtons'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
 import { formatDate, initials } from '../utils/format'
+import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
 
 interface AnswersProps {
@@ -33,18 +34,18 @@ type ConfirmAction = { kind: 'accept' | 'unaccept' | 'delete'; answerId: number 
 function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
   const [answers, setAnswers] = useState<Answer[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError, errorLeaving] = useAutoDismissMessage()
+  const [notice, setNotice, noticeLeaving] = useAutoDismissMessage()
 
   // Create form
   const [content, setContent] = useState('')
-  const [postError, setPostError] = useState('')
+  const [postError, setPostError, postErrorLeaving] = useAutoDismissMessage()
   const [posting, setPosting] = useState(false)
 
   // Edit form
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editContent, setEditContent] = useState('')
-  const [editError, setEditError] = useState('')
+  const [editError, setEditError, editErrorLeaving] = useAutoDismissMessage()
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
@@ -237,13 +238,19 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
       )}
 
       {notice && (
-        <p className="banner banner--success q-gap-sm" role="status">
+        <p
+          className={`banner banner--success q-gap-sm${noticeLeaving ? ' banner--dismissing' : ''}`}
+          role="status"
+        >
           <Icon name="check-circle" size={16} />
           <span>{notice}</span>
         </p>
       )}
       {error && (
-        <p className="banner banner--error q-gap-sm" role="alert">
+        <p
+          className={`banner banner--error q-gap-sm${errorLeaving ? ' banner--dismissing' : ''}`}
+          role="alert"
+        >
           <Icon name="alert" size={16} />
           <span>{error}</span>
         </p>
@@ -272,7 +279,10 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
               {editingId === answer.id ? (
                 <form className="form" onSubmit={(event) => handleEdit(event, answer.id)} noValidate>
                   {editError && (
-                    <p className="banner banner--error" role="alert">
+                    <p
+                      className={`banner banner--error${editErrorLeaving ? ' banner--dismissing' : ''}`}
+                      role="alert"
+                    >
                       <Icon name="alert" size={16} />
                       <span>{editError}</span>
                     </p>
@@ -402,7 +412,10 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
       <div className="composer">
         <h3 className="composer__title">Your answer</h3>
         {postError && (
-          <p className="banner banner--error" role="alert">
+          <p
+            className={`banner banner--error${postErrorLeaving ? ' banner--dismissing' : ''}`}
+            role="alert"
+          >
             <Icon name="alert" size={16} />
             <span>{postError}</span>
           </p>

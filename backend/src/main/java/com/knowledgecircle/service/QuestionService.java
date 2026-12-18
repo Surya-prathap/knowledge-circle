@@ -1,21 +1,34 @@
 package com.knowledgecircle.service;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.knowledgecircle.dto.AttachmentResponse;
 import com.knowledgecircle.dto.FollowResponse;
 import com.knowledgecircle.dto.QuestionRequest;
 import com.knowledgecircle.dto.QuestionResponse;
+import com.knowledgecircle.dto.SearchResultResponse;
 import com.knowledgecircle.dto.VoteResponse;
+import com.knowledgecircle.entity.Answer;
+import com.knowledgecircle.entity.Comment;
 import com.knowledgecircle.entity.Question;
 import com.knowledgecircle.entity.QuestionFollow;
 import com.knowledgecircle.entity.User;
+import com.knowledgecircle.entity.Vote;
 import com.knowledgecircle.exception.QuestionForbiddenException;
 import com.knowledgecircle.exception.QuestionNotFoundException;
+import com.knowledgecircle.repository.AnswerRepository;
+import com.knowledgecircle.repository.CommentRepository;
 import com.knowledgecircle.repository.QuestionFollowRepository;
 import com.knowledgecircle.repository.QuestionRepository;
 import com.knowledgecircle.repository.VoteRepository;
@@ -28,21 +41,30 @@ import com.knowledgecircle.repository.VoteRepository;
 public class QuestionService {
 
     private final QuestionRepository questionRepository;
+    private final AnswerRepository answerRepository;
+    private final CommentRepository commentRepository;
     private final VoteRepository voteRepository;
     private final QuestionFollowRepository followRepository;
     private final VoteService voteService;
     private final AttachmentService attachmentService;
+    private final QuestionSearchService questionSearchService;
 
     public QuestionService(QuestionRepository questionRepository,
+                           AnswerRepository answerRepository,
+                           CommentRepository commentRepository,
                            VoteRepository voteRepository,
                            QuestionFollowRepository followRepository,
                            VoteService voteService,
-                           AttachmentService attachmentService) {
+                           AttachmentService attachmentService,
+                           QuestionSearchService questionSearchService) {
         this.questionRepository = questionRepository;
+        this.answerRepository = answerRepository;
+        this.commentRepository = commentRepository;
         this.voteRepository = voteRepository;
         this.followRepository = followRepository;
         this.voteService = voteService;
         this.attachmentService = attachmentService;
+        this.questionSearchService = questionSearchService;
     }
 
     public QuestionResponse create(QuestionRequest request, User author) {
@@ -56,21 +78,49 @@ public class QuestionService {
         return toResponse(saved, author);
     }
 
-    /** Lists questions. Optional search matches title or content. sort is "newest" or "oldest". */
+    /**
+     * Lists questions. An empty search keeps date sorting. A search is ranked by relevance,
+     * then by the chosen date order. sort is "newest" or "oldest".
+     */
     @Transactional(readOnly = true)
     public List<QuestionResponse> findAll(User user, String search, String sort) {
-        Sort order = "oldest".equalsIgnoreCase(sort)
-                ? Sort.by(Sort.Direction.ASC, "createdAt")
-                : Sort.by(Sort.Direction.DESC, "createdAt");
+        return toResponses(questionSearchService.search(search, sort), user);
+    }
 
-        String keyword = search == null ? "" : search.trim();
-        List<Question> questions = keyword.isEmpty()
-                ? questionRepository.findAll(order)
-                : questionRepository
-                        .findByTitleContainingIgnoreCaseOrContentContainingIgnoreCase(keyword, keyword, order);
+    /** Questions related to one question, best match first. 404 when the question is missing. */
+    @Transactional(readOnly = true)
+    public List<QuestionResponse> findRelated(Long id, int limit, User user) {
+        return toResponses(questionSearchService.findRelated(id, limit), user);
+    }
 
-        return questions.stream()
-                .map(question -> toResponse(question, user))
+    /** Smart search results, each with related questions. */
+    @Transactional(readOnly = true)
+    public List<SearchResultResponse> searchWithRelated(User user, String query, Integer limit, String sort) {
+        List<QuestionSearchService.SearchHit> hits = questionSearchService.searchWithRelated(query, limit, sort);
+        if (hits.isEmpty()) {
+            return List.of();
+        }
+
+        // Convert every question once so votes, follows and attachments need a fixed number of queries.
+        Map<Long, Question> unique = new LinkedHashMap<>();
+        for (QuestionSearchService.SearchHit hit : hits) {
+            unique.putIfAbsent(hit.question().getId(), hit.question());
+            for (Question related : hit.related()) {
+                unique.putIfAbsent(related.getId(), related);
+            }
+        }
+
+        Map<Long, QuestionResponse> responseById = new HashMap<>();
+        for (QuestionResponse response : toResponses(new ArrayList<>(unique.values()), user)) {
+            responseById.put(response.id(), response);
+        }
+
+        return hits.stream()
+                .map(hit -> new SearchResultResponse(
+                        responseById.get(hit.question().getId()),
+                        hit.related().stream()
+                                .map(related -> responseById.get(related.getId()))
+                                .toList()))
                 .toList();
     }
 
@@ -94,16 +144,98 @@ public class QuestionService {
         return toResponse(saved, user);
     }
 
+    /**
+     * Deletes a question and all rows that point to it, in an order that never
+     * breaks a foreign key. The stored attachment files are removed only after
+     * the database transaction commits.
+     */
     @Transactional
     public void delete(Long id, User user) {
-        Question question = findOwned(id, user);
-        List<String> attachmentFiles = attachmentService.removeAllForQuestion(id);
+        // 404 when missing, 403 when not the owner. Nothing is changed on failure.
+        findOwned(id, user);
+
+        // 1. Votes on the answers of this question.
+        List<Long> answerIds = answerRepository.findByQuestionIdOrderByCreatedAtAsc(id)
+                .stream()
+                .map(Answer::getId)
+                .toList();
+        if (!answerIds.isEmpty()) {
+            voteRepository.deleteByAnswerIds(answerIds);
+        }
+
+        // 2. Votes on the question itself.
         voteRepository.deleteByQuestionId(id);
+
+        // 3. Followers of the question.
         followRepository.deleteByQuestionId(id);
-        questionRepository.delete(question);
-        // Flush first so the database delete is final before the files are removed.
+
+        // 4. Comments and their nested replies, deepest first.
+        deleteComments(id);
+
+        // 5. Answers.
+        answerRepository.deleteByQuestionId(id);
+
+        // 6. Attachment records. File names are kept for deletion after commit.
+        List<String> attachmentFiles = attachmentService.removeAllForQuestion(id);
+
+        // 7. The question.
+        questionRepository.deleteById(id);
         questionRepository.flush();
-        attachmentService.deleteStoredFiles(attachmentFiles);
+
+        deleteStoredFilesAfterCommit(attachmentFiles);
+    }
+
+    /**
+     * Deletes all comments of a question. Replies are deleted before their parent
+     * comments. The loop repeats so any depth of nested replies is handled.
+     */
+    private void deleteComments(Long questionId) {
+        // Capture id -> parent id before the first bulk delete clears the persistence context.
+        Map<Long, Long> parentById = new LinkedHashMap<>();
+        for (Comment comment : commentRepository.findByQuestionIdOrderByCreatedAtAsc(questionId)) {
+            parentById.put(comment.getId(), comment.getParent() == null ? null : comment.getParent().getId());
+        }
+
+        List<Long> remaining = new ArrayList<>(parentById.keySet());
+        while (!remaining.isEmpty()) {
+            Set<Long> parentIds = new HashSet<>();
+            for (Long commentId : remaining) {
+                Long parentId = parentById.get(commentId);
+                if (parentId != null) {
+                    parentIds.add(parentId);
+                }
+            }
+
+            // A comment without children among the remaining rows is safe to delete.
+            List<Long> leaves = remaining.stream()
+                    .filter(commentId -> !parentIds.contains(commentId))
+                    .toList();
+            if (leaves.isEmpty()) {
+                // Defensive fallback for an unexpected cycle: delete everything left.
+                leaves = new ArrayList<>(remaining);
+            }
+
+            commentRepository.deleteByIds(leaves);
+            Set<Long> leafIds = new HashSet<>(leaves);
+            remaining.removeIf(leafIds::contains);
+        }
+    }
+
+    /** Removes files only when the transaction commits. A rollback keeps every file. */
+    private void deleteStoredFilesAfterCommit(List<String> storedNames) {
+        if (storedNames.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    attachmentService.deleteStoredFiles(storedNames);
+                }
+            });
+        } else {
+            attachmentService.deleteStoredFiles(storedNames);
+        }
     }
 
     /** Follows a question. Following twice does nothing and does not add a row. */
@@ -135,11 +267,11 @@ public class QuestionService {
     /** Questions followed by the user, most recently followed first. */
     @Transactional(readOnly = true)
     public List<QuestionResponse> findFollowed(User user) {
-        return followRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
+        List<Question> questions = followRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
                 .map(QuestionFollow::getQuestion)
-                .map(question -> toResponse(question, user))
                 .toList();
+        return toResponses(questions, user);
     }
 
     /** Loads the question, or fails with 404 (missing) or 403 (not the author). */
@@ -152,6 +284,59 @@ public class QuestionService {
         }
 
         return question;
+    }
+
+    /**
+     * Builds responses for several questions with a fixed number of queries:
+     * one for votes, one for attachments and one for follow status.
+     */
+    private List<QuestionResponse> toResponses(List<Question> questions, User viewer) {
+        if (questions.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> questionIds = questions.stream()
+                .map(Question::getId)
+                .toList();
+
+        Map<Long, long[]> voteCounts = new HashMap<>();
+        Map<Long, Integer> userVotes = new HashMap<>();
+        for (Vote vote : voteRepository.findByQuestionIdInWithUser(questionIds)) {
+            Long questionId = vote.getQuestion().getId();
+            long[] counts = voteCounts.computeIfAbsent(questionId, key -> new long[2]);
+            if (vote.getValue() == 1) {
+                counts[0]++;
+            } else if (vote.getValue() == -1) {
+                counts[1]++;
+            }
+            if (vote.getUser().getId().equals(viewer.getId())) {
+                userVotes.put(questionId, vote.getValue());
+            }
+        }
+
+        Map<Long, List<AttachmentResponse>> attachments = attachmentService.findByQuestions(questionIds);
+        Set<Long> followed = new HashSet<>(
+                followRepository.findFollowedQuestionIds(viewer.getId(), questionIds));
+
+        return questions.stream()
+                .map(question -> {
+                    User author = question.getUser();
+                    long[] counts = voteCounts.getOrDefault(question.getId(), new long[2]);
+                    return new QuestionResponse(
+                            question.getId(),
+                            question.getTitle(),
+                            question.getContent(),
+                            question.getCreatedAt(),
+                            question.getUpdatedAt(),
+                            author.getId(),
+                            author.getName(),
+                            counts[0],
+                            counts[1],
+                            userVotes.getOrDefault(question.getId(), 0),
+                            followed.contains(question.getId()),
+                            attachments.getOrDefault(question.getId(), List.of()));
+                })
+                .toList();
     }
 
     private QuestionResponse toResponse(Question question, User viewer) {

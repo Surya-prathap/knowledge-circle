@@ -17,6 +17,11 @@ public interface AnswerRepository extends JpaRepository<Answer, Long> {
 
     List<Answer> findByQuestionIdOrderByCreatedAtAsc(Long questionId);
 
+    /** Removes all answers of one question. Used when the question is deleted. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Answer a where a.question.id = :questionId")
+    void deleteByQuestionId(@Param("questionId") Long questionId);
+
     /** Clears the accepted flag on every answer of a question. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Answer a set a.accepted = false where a.question.id = :questionId")

@@ -8,6 +8,7 @@ import {
 } from '../services/votes'
 import type { VoteSummary } from '../services/votes'
 import Icon from '../components/Icon'
+import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
 
 interface VoteButtonsProps {
@@ -36,7 +37,7 @@ function VoteButtons({
   onUpdated,
 }: VoteButtonsProps) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError, errorLeaving] = useAutoDismissMessage()
 
   async function handleVote(value: 1 | -1) {
     setBusy(true)
@@ -92,7 +93,10 @@ function VoteButtons({
         <p className="vote__note">Click the same button again to remove your vote.</p>
       )}
       {error && (
-        <p className="banner banner--error" role="alert">
+        <p
+          className={`banner banner--error${errorLeaving ? ' banner--dismissing' : ''}`}
+          role="alert"
+        >
           <Icon name="alert" size={15} />
           <span>{error}</span>
         </p>

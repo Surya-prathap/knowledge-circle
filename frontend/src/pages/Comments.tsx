@@ -7,6 +7,7 @@ import type { Comment } from '../services/comments'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
 import { formatDate, initials } from '../utils/format'
+import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
 
 interface CommentsProps {
@@ -22,24 +23,24 @@ interface CommentsProps {
 function Comments({ questionId, user }: CommentsProps) {
   const [comments, setComments] = useState<Comment[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [error, setError, errorLeaving] = useAutoDismissMessage()
+  const [notice, setNotice, noticeLeaving] = useAutoDismissMessage()
 
   // New comment form
   const [content, setContent] = useState('')
-  const [postError, setPostError] = useState('')
+  const [postError, setPostError, postErrorLeaving] = useAutoDismissMessage()
   const [posting, setPosting] = useState(false)
 
   // Reply form
   const [replyToId, setReplyToId] = useState<number | null>(null)
   const [replyContent, setReplyContent] = useState('')
-  const [replyError, setReplyError] = useState('')
+  const [replyError, setReplyError, replyErrorLeaving] = useAutoDismissMessage()
   const [postingReply, setPostingReply] = useState(false)
 
   // Edit form
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editContent, setEditContent] = useState('')
-  const [editError, setEditError] = useState('')
+  const [editError, setEditError, editErrorLeaving] = useAutoDismissMessage()
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [confirmComment, setConfirmComment] = useState<Comment | null>(null)
@@ -189,7 +190,10 @@ function Comments({ questionId, user }: CommentsProps) {
         noValidate
       >
         {editError && (
-          <p className="banner banner--error" role="alert">
+          <p
+            className={`banner banner--error${editErrorLeaving ? ' banner--dismissing' : ''}`}
+            role="alert"
+          >
             <Icon name="alert" size={15} />
             <span>{editError}</span>
           </p>
@@ -259,13 +263,19 @@ function Comments({ questionId, user }: CommentsProps) {
       </div>
 
       {notice && (
-        <p className="banner banner--success q-gap-sm" role="status">
+        <p
+          className={`banner banner--success q-gap-sm${noticeLeaving ? ' banner--dismissing' : ''}`}
+          role="status"
+        >
           <Icon name="check-circle" size={16} />
           <span>{notice}</span>
         </p>
       )}
       {error && (
-        <p className="banner banner--error q-gap-sm" role="alert">
+        <p
+          className={`banner banner--error q-gap-sm${errorLeaving ? ' banner--dismissing' : ''}`}
+          role="alert"
+        >
           <Icon name="alert" size={16} />
           <span>{error}</span>
         </p>
@@ -328,7 +338,10 @@ function Comments({ questionId, user }: CommentsProps) {
                           noValidate
                         >
                           {replyError && (
-                            <p className="banner banner--error" role="alert">
+                            <p
+                              className={`banner banner--error${replyErrorLeaving ? ' banner--dismissing' : ''}`}
+                              role="alert"
+                            >
                               <Icon name="alert" size={15} />
                               <span>{replyError}</span>
                             </p>
@@ -414,7 +427,10 @@ function Comments({ questionId, user }: CommentsProps) {
       <div className="composer">
         <h3 className="composer__title">Write a comment</h3>
         {postError && (
-          <p className="banner banner--error" role="alert">
+          <p
+            className={`banner banner--error${postErrorLeaving ? ' banner--dismissing' : ''}`}
+            role="alert"
+          >
             <Icon name="alert" size={16} />
             <span>{postError}</span>
           </p>

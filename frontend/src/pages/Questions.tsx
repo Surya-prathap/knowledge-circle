@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { getErrorMessage } from '../services/auth'
 import type { UserProfile } from '../services/auth'
@@ -7,8 +7,10 @@ import {
   deleteQuestion,
   followQuestion,
   getQuestion,
+  getRelatedQuestions,
   listFollowedQuestions,
   listQuestions,
+  searchQuestions,
   unfollowQuestion,
   updateQuestion,
 } from '../services/questions'
@@ -26,6 +28,7 @@ import { deleteAttachment, uploadAttachments } from '../services/attachments'
 import type { DraftAttachment } from '../utils/attachments'
 import { formatFileSize, releaseDrafts } from '../utils/attachments'
 import { formatDate, formatShortDate, initials } from '../utils/format'
+import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
 import './Auth.css'
 
@@ -48,18 +51,20 @@ function preview(text: string): string {
 function Questions({ user, onLogout }: QuestionsProps) {
   const [questions, setQuestions] = useState<Question[]>([])
   const [listLoading, setListLoading] = useState(true)
+  const [listReady, setListReady] = useState(false)
   const [listError, setListError] = useState('')
   const [view, setView] = useState<'all' | 'following'>('all')
   const [followBusy, setFollowBusy] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
+  const [searchRelated, setSearchRelated] = useState<Record<number, Question[]>>({})
   const [sort, setSort] = useState<QuestionSort>('newest')
 
   // Create form
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
-  const [createError, setCreateError] = useState('')
-  const [createSuccess, setCreateSuccess] = useState('')
+  const [createError, setCreateError, createErrorLeaving] = useAutoDismissMessage()
+  const [createSuccess, setCreateSuccess, createSuccessLeaving] = useAutoDismissMessage()
   const [creating, setCreating] = useState(false)
   const [createAttachments, setCreateAttachments] = useState<DraftAttachment[]>([])
   const [createProgress, setCreateProgress] = useState<number | null>(null)
@@ -67,42 +72,75 @@ function Questions({ user, onLogout }: QuestionsProps) {
   // Details
   const [selected, setSelected] = useState<Question | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState('')
+  const [detailError, setDetailError, detailErrorLeaving] = useAutoDismissMessage()
+  const [relatedQuestions, setRelatedQuestions] = useState<Question[]>([])
+  const [relatedLoading, setRelatedLoading] = useState(false)
+  const [relatedError, setRelatedError] = useState('')
 
   // Edit form
   const [editing, setEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const [editContent, setEditContent] = useState('')
-  const [editError, setEditError] = useState('')
+  const [editError, setEditError, editErrorLeaving] = useAutoDismissMessage()
   const [saving, setSaving] = useState(false)
   const [editAttachments, setEditAttachments] = useState<DraftAttachment[]>([])
   const [editProgress, setEditProgress] = useState<number | null>(null)
   const [removingAttachment, setRemovingAttachment] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [detailNotice, setDetailNotice] = useState('')
+  const [detailNotice, setDetailNotice, detailNoticeLeaving] = useAutoDismissMessage()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
+  // Ignores older responses when the search text, sort or tab changes quickly.
+  const listRequestId = useRef(0)
+
   const loadQuestions = useCallback(async () => {
+    const requestId = ++listRequestId.current
     setListLoading(true)
     setListError('')
     try {
-      setQuestions(await listQuestions(search, sort))
+      if (search) {
+        const results = await searchQuestions(search, sort)
+        if (requestId !== listRequestId.current) return
+        setQuestions(results.map((result) => result.question))
+        setSearchRelated(
+          Object.fromEntries(
+            results.map((result) => [result.question.id, result.related.slice(0, 3)]),
+          ),
+        )
+      } else {
+        const loaded = await listQuestions(undefined, sort)
+        if (requestId !== listRequestId.current) return
+        setQuestions(loaded)
+        setSearchRelated({})
+      }
     } catch (err) {
-      setListError(getErrorMessage(err, 'Could not load questions.'))
+      if (requestId !== listRequestId.current) return
+      setListError(getErrorMessage(err, search ? 'Could not search questions.' : 'Could not load questions.'))
     } finally {
-      setListLoading(false)
+      if (requestId === listRequestId.current) {
+        setListLoading(false)
+        setListReady(true)
+      }
     }
   }, [search, sort])
 
   const loadFollowed = useCallback(async () => {
+    const requestId = ++listRequestId.current
     setListLoading(true)
     setListError('')
     try {
-      setQuestions(await listFollowedQuestions())
+      const loaded = await listFollowedQuestions()
+      if (requestId !== listRequestId.current) return
+      setQuestions(loaded)
+      setSearchRelated({})
     } catch (err) {
+      if (requestId !== listRequestId.current) return
       setListError(getErrorMessage(err, 'Could not load followed questions.'))
     } finally {
-      setListLoading(false)
+      if (requestId === listRequestId.current) {
+        setListLoading(false)
+        setListReady(true)
+      }
     }
   }, [])
 
@@ -110,6 +148,45 @@ function Questions({ user, onLogout }: QuestionsProps) {
     if (view === 'all') void loadQuestions()
     else void loadFollowed()
   }, [view, loadQuestions, loadFollowed])
+
+  // Live search: wait until typing stops before running the search.
+  // The cleanup cancels the timer on tab change, unmount or a new keystroke.
+  useEffect(() => {
+    if (view !== 'all') return
+    const nextSearch = searchInput.trim()
+    if (nextSearch === search) return
+    const timer = window.setTimeout(() => setSearch(nextSearch), 350)
+    return () => window.clearTimeout(timer)
+  }, [searchInput, search, view])
+
+  useEffect(() => {
+    const questionId = selected?.id
+    if (questionId === undefined) {
+      setRelatedQuestions([])
+      setRelatedError('')
+      setRelatedLoading(false)
+      return
+    }
+
+    let active = true
+    setRelatedQuestions([])
+    setRelatedError('')
+    setRelatedLoading(true)
+    getRelatedQuestions(questionId, 5)
+      .then((items) => {
+        if (active) setRelatedQuestions(items.slice(0, 5))
+      })
+      .catch((err: unknown) => {
+        if (active) setRelatedError(getErrorMessage(err, 'Could not load related questions.'))
+      })
+      .finally(() => {
+        if (active) setRelatedLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selected?.id])
 
   async function reloadCurrentList() {
     if (view === 'all') await loadQuestions()
@@ -326,14 +403,9 @@ function Questions({ user, onLogout }: QuestionsProps) {
     }
   }
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSearch(searchInput.trim())
-  }
-
   function clearSearch() {
     setSearchInput('')
-    setSearch('')
+    if (search !== '') setSearch('')
   }
 
   function handleQuestionVoteUpdated(summary: VoteSummary) {
@@ -351,7 +423,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     <div className="q-page">
       <AppHeader user={user} onLogout={onLogout} />
 
-      <main className="q-main">
+      <main className={`q-main${selected || detailLoading ? '' : ' q-main--home'}`}>
         {selected ? (
           <div className="q-detail">
             <button className="q-back" type="button" onClick={closeQuestion}>
@@ -360,13 +432,19 @@ function Questions({ user, onLogout }: QuestionsProps) {
             </button>
 
             {detailNotice && (
-              <p className="banner banner--success q-gap" role="status">
+              <p
+                className={`banner banner--success q-gap${detailNoticeLeaving ? ' banner--dismissing' : ''}`}
+                role="status"
+              >
                 <Icon name="check-circle" size={16} />
                 <span>{detailNotice}</span>
               </p>
             )}
             {detailError && (
-              <p className="banner banner--error q-gap" role="alert">
+              <p
+                className={`banner banner--error q-gap${detailErrorLeaving ? ' banner--dismissing' : ''}`}
+                role="alert"
+              >
                 <Icon name="alert" size={16} />
                 <span>{detailError}</span>
               </p>
@@ -377,7 +455,10 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 <h2 className="q-panel__title">Edit question</h2>
                 <form className="form q-gap-sm" onSubmit={handleEdit} noValidate>
                   {editError && (
-                    <p className="banner banner--error" role="alert">
+                    <p
+                      className={`banner banner--error${editErrorLeaving ? ' banner--dismissing' : ''}`}
+                      role="alert"
+                    >
                       <Icon name="alert" size={16} />
                       <span>{editError}</span>
                     </p>
@@ -476,7 +557,8 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </form>
               </section>
             ) : (
-              <>
+              <div className="q-detail-layout">
+                <div className="q-detail-main">
                 <article className="q-detail-card">
                   <div className="q-detail-card__top">
                     <div className="q-author">
@@ -562,7 +644,60 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   />
                   <Comments questionId={selected.id} user={user} />
                 </div>
-              </>
+                </div>
+
+                <aside className="q-related-sidebar" aria-label="Related questions">
+                <section className="q-section q-related-section" aria-labelledby="related-questions-title">
+                  <div className="q-section__head">
+                    <h3 className="q-section__title" id="related-questions-title">
+                      Related Questions
+                    </h3>
+                    {!relatedLoading && !relatedError && relatedQuestions.length > 0 && (
+                      <span className="q-count">{relatedQuestions.length}</span>
+                    )}
+                  </div>
+
+                  {relatedLoading && (
+                    <div className="q-related-loading" role="status">
+                      <span className="spinner spinner--sm" aria-hidden="true" />
+                      Finding related questions...
+                    </div>
+                  )}
+                  {!relatedLoading && relatedError && (
+                    <p className="q-related-note q-related-note--error" role="alert">
+                      <Icon name="alert" size={15} />
+                      <span>{relatedError}</span>
+                    </p>
+                  )}
+                  {!relatedLoading && !relatedError && relatedQuestions.length === 0 && (
+                    <p className="q-related-note">No related questions yet.</p>
+                  )}
+                  {!relatedLoading && !relatedError && relatedQuestions.length > 0 && (
+                    <ul className="q-related-list">
+                      {relatedQuestions.map((related) => (
+                        <li key={related.id} className="q-related-item">
+                          <button
+                            className="q-related-row"
+                            type="button"
+                            onClick={() => void openQuestion(related.id)}
+                          >
+                            <span className="q-related-row__body">
+                              <span className="q-related-row__title">{related.title}</span>
+                              <span className="q-related-row__meta">
+                                {related.authorName}
+                                <span aria-hidden="true">·</span>
+                                {formatShortDate(related.createdAt)}
+                              </span>
+                            </span>
+                            <Icon name="arrow-left" size={15} className="q-related-row__arrow" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                </aside>
+              </div>
             )}
 
             <ConfirmDialog
@@ -583,12 +718,17 @@ function Questions({ user, onLogout }: QuestionsProps) {
         ) : (
           <>
             {detailError && (
-              <p className="banner banner--error q-gap" role="alert">
+              <p
+                className={`banner banner--error q-gap${detailErrorLeaving ? ' banner--dismissing' : ''}`}
+                role="alert"
+              >
                 <Icon name="alert" size={16} />
                 <span>{detailError}</span>
               </p>
             )}
 
+            <div className="q-home-layout">
+            <div className="q-home-layout__left">
             <section className="q-intro">
               <p className="q-eyebrow">
                 <Icon name="spark" size={14} />
@@ -609,13 +749,19 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </p>
               </div>
               {createError && (
-                <p className="banner banner--error q-gap-sm" role="alert">
+                <p
+                  className={`banner banner--error q-gap-sm${createErrorLeaving ? ' banner--dismissing' : ''}`}
+                  role="alert"
+                >
                   <Icon name="alert" size={16} />
                   <span>{createError}</span>
                 </p>
               )}
               {createSuccess && (
-                <p className="banner banner--success q-gap-sm" role="status">
+                <p
+                  className={`banner banner--success q-gap-sm${createSuccessLeaving ? ' banner--dismissing' : ''}`}
+                  role="status"
+                >
                   <Icon name="check-circle" size={16} />
                   <span>{createSuccess}</span>
                 </p>
@@ -659,8 +805,12 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </button>
               </form>
             </section>
+            </div>
 
-            <section className="q-browse">
+            <section className="q-browse" aria-label="All questions">
+              <h2 className="q-browse__title">
+                {view === 'following' ? 'Followed Questions' : 'All Questions'}
+              </h2>
               <div className="q-toolbar">
                 <div className="q-tabs" role="tablist" aria-label="Question lists">
                   <button
@@ -684,18 +834,43 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 </div>
 
                 {view === 'all' && (
-                  <form className="q-search" onSubmit={handleSearch} role="search">
-                    <div className="input-wrap q-search-input">
-                      <span className="input-icon">
-                        <Icon name="search" size={17} />
-                      </span>
+                  <form
+                    className="q-search"
+                    onSubmit={(event) => event.preventDefault()}
+                    role="search"
+                  >
+                    <div className="input-wrap input-wrap--action q-search-input">
+                      {listLoading && listReady ? (
+                        <span
+                          className="input-icon q-search-busy"
+                          role="status"
+                          aria-label="Updating questions"
+                        >
+                          <span className="spinner spinner--sm" aria-hidden="true" />
+                        </span>
+                      ) : (
+                        <span className="input-icon">
+                          <Icon name="search" size={17} />
+                        </span>
+                      )}
                       <input
                         className="field-input"
                         aria-label="Search questions"
-                        placeholder="Search by title or content"
+                        placeholder="Search by keywords, title or content"
                         value={searchInput}
                         onChange={(event) => setSearchInput(event.target.value)}
                       />
+                      {searchInput !== '' && (
+                        <button
+                          className="q-search-clear"
+                          type="button"
+                          onClick={clearSearch}
+                          aria-label="Clear search"
+                          title="Clear search"
+                        >
+                          <Icon name="close" size={15} />
+                        </button>
+                      )}
                     </div>
                     <select
                       className="field-input q-search-sort"
@@ -706,22 +881,14 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       <option value="newest">Newest first</option>
                       <option value="oldest">Oldest first</option>
                     </select>
-                    <button className="btn btn--primary" type="submit">
-                      Search
-                    </button>
-                    {search !== '' && (
-                      <button className="btn btn--ghost" type="button" onClick={clearSearch}>
-                        Clear
-                      </button>
-                    )}
                   </form>
                 )}
               </div>
 
-              {listLoading && (
+              {listLoading && !listReady && (
                 <div className="loading-state" role="status">
                   <span className="spinner" aria-hidden="true" />
-                  Loading questions...
+                  {view === 'all' && search !== '' ? 'Searching questions...' : 'Loading questions...'}
                 </div>
               )}
               {listError && (
@@ -730,7 +897,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   <span>{listError}</span>
                 </p>
               )}
-              {!listLoading && !listError && questions.length === 0 && (
+              {listReady && !listLoading && !listError && questions.length === 0 && (
                 <div className="empty-state">
                   <span className="empty-state__icon">
                     <Icon name="inbox" size={20} />
@@ -751,7 +918,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   </p>
                 </div>
               )}
-              {!listLoading && questions.length > 0 && (
+              {listReady && questions.length > 0 && (
                 <ul className="q-list">
                   {questions.map((question) => (
                     <li key={question.id} className="q-item">
@@ -805,11 +972,39 @@ function Questions({ user, onLogout }: QuestionsProps) {
                           )}
                         </div>
                       </div>
+                      {view === 'all' && search !== '' &&
+                        (searchRelated[question.id] ?? []).length > 0 && (
+                          <div className="q-related">
+                            <span className="q-related__label">
+                              <Icon name="layers" size={12} />
+                              Related
+                            </span>
+                            <div className="q-related__links">
+                              {(searchRelated[question.id] ?? []).slice(0, 3).map((related) => (
+                                <button
+                                  key={related.id}
+                                  className="q-related-link"
+                                  type="button"
+                                  title={related.title}
+                                  onClick={() => void openQuestion(related.id)}
+                                >
+                                  <span className="q-related-link__title">{related.title}</span>
+                                  <Icon
+                                    name="arrow-left"
+                                    size={14}
+                                    className="q-related-link__arrow"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                     </li>
                   ))}
                 </ul>
               )}
             </section>
+            </div>
           </>
         )}
       </main>

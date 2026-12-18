@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.knowledgecircle.dto.FollowResponse;
 import com.knowledgecircle.dto.QuestionRequest;
 import com.knowledgecircle.dto.QuestionResponse;
+import com.knowledgecircle.dto.SearchResultResponse;
 import com.knowledgecircle.entity.User;
 import com.knowledgecircle.service.QuestionService;
 
@@ -47,8 +48,9 @@ public class QuestionController {
     }
 
     /**
-     * 200 with questions, newest first by default. 401 when not logged in.
-     * search matches keywords in the title and content. sort is "newest" or "oldest".
+     * 200 with questions. With no search, newest first by default. 401 when not logged in.
+     * search matches keywords in the title and content, ranked by relevance.
+     * sort is "newest" or "oldest" and is also the tie-breaker for equal relevance.
      */
     @GetMapping
     public ResponseEntity<List<QuestionResponse>> list(
@@ -57,6 +59,22 @@ public class QuestionController {
             Authentication authentication) {
         User user = (User) authentication.getPrincipal();
         return ResponseEntity.ok(questionService.findAll(user, search, sort));
+    }
+
+    /**
+     * 200 with smart-search results, each with up to 3 related questions. 401 when not logged in.
+     * q is the search text. limit caps the number of results (default 20, max 50).
+     * sort is "newest" or "oldest" and is the tie-breaker for equal relevance.
+     * An empty q returns newest questions first.
+     */
+    @GetMapping("/search")
+    public ResponseEntity<List<SearchResultResponse>> search(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String sort,
+            Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.searchWithRelated(user, q, limit, sort));
     }
 
     /** 200 with the questions the logged-in user follows. 401 when not logged in. */
@@ -71,6 +89,18 @@ public class QuestionController {
     public ResponseEntity<QuestionResponse> getById(@PathVariable Long id, Authentication authentication) {
         User user = (User) authentication.getPrincipal();
         return ResponseEntity.ok(questionService.findById(id, user));
+    }
+
+    /**
+     * 200 with questions related to the given question, best match first.
+     * limit defaults to 5 (max 20). 404 when the question does not exist. 401 when not logged in.
+     */
+    @GetMapping("/{id}/related")
+    public ResponseEntity<List<QuestionResponse>> related(@PathVariable Long id,
+                                                          @RequestParam(defaultValue = "5") int limit,
+                                                          Authentication authentication) {
+        User user = (User) authentication.getPrincipal();
+        return ResponseEntity.ok(questionService.findRelated(id, limit, user));
     }
 
     /** 200 with the updated question. 400 for bad input. 403 for another user. 404 when missing. */

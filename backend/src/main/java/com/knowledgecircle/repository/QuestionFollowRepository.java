@@ -19,7 +19,16 @@ public interface QuestionFollowRepository extends JpaRepository<QuestionFollow, 
 
     Optional<QuestionFollow> findByUserIdAndQuestionId(Long userId, Long questionId);
 
-    List<QuestionFollow> findByUserIdOrderByCreatedAtDesc(Long userId);
+    /** Questions followed by a user, with the question and its author loaded in the same query. */
+    @Query("select f from QuestionFollow f join fetch f.question q join fetch q.user "
+            + "where f.user.id = :userId order by f.createdAt desc")
+    List<QuestionFollow> findByUserIdOrderByCreatedAtDesc(@Param("userId") Long userId);
+
+    /** Ids of followed questions among the given question ids. */
+    @Query("select f.question.id from QuestionFollow f "
+            + "where f.user.id = :userId and f.question.id in :questionIds")
+    List<Long> findFollowedQuestionIds(@Param("userId") Long userId,
+                                       @Param("questionIds") List<Long> questionIds);
 
     /** Removes all follows for one question. Used when the question is deleted. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
