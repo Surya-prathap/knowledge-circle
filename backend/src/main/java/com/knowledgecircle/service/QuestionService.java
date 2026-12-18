@@ -46,6 +46,9 @@ import com.knowledgecircle.repository.VoteRepository;
 @Service
 public class QuestionService {
 
+    /** Public name shown for every anonymous question. */
+    public static final String ANONYMOUS_AUTHOR_NAME = "Anonymous User";
+
     private final QuestionRepository questionRepository;
     private final AnswerRepository answerRepository;
     private final CommentRepository commentRepository;
@@ -88,6 +91,7 @@ public class QuestionService {
                 request.title().trim(),
                 request.content().trim(),
                 author);
+        question.setAnonymous(Boolean.TRUE.equals(request.anonymous()));
         question.setTags(new LinkedHashSet<>(tags));
 
         Question saved = questionRepository.save(question);
@@ -201,6 +205,8 @@ public class QuestionService {
 
         question.setTitle(request.title().trim());
         question.setContent(request.content().trim());
+        // Editing always keeps the current anonymous status, so an anonymous
+        // question can never be linked back to its author by an update.
 
         // A missing tags field keeps the current tags. An empty list removes them all.
         if (request.tags() != null) {
@@ -429,6 +435,8 @@ public class QuestionService {
         return questions.stream()
                 .map(question -> {
                     User author = question.getUser();
+                    boolean anonymous = question.isAnonymous();
+                    boolean ownedByViewer = author.getId().equals(viewer.getId());
                     long[] counts = voteCounts.getOrDefault(question.getId(), new long[2]);
                     return new QuestionResponse(
                             question.getId(),
@@ -436,8 +444,10 @@ public class QuestionService {
                             question.getContent(),
                             question.getCreatedAt(),
                             question.getUpdatedAt(),
-                            author.getId(),
-                            author.getName(),
+                            anonymous ? null : author.getId(),
+                            anonymous ? ANONYMOUS_AUTHOR_NAME : author.getName(),
+                            anonymous,
+                            ownedByViewer,
                             counts[0],
                             counts[1],
                             userVotes.getOrDefault(question.getId(), 0),
@@ -450,6 +460,7 @@ public class QuestionService {
 
     private QuestionResponse toResponse(Question question, User viewer) {
         User author = question.getUser();
+        boolean anonymous = question.isAnonymous();
         VoteResponse votes = voteService.questionVoteResponse(question.getId(), viewer);
         List<AttachmentResponse> attachments = attachmentService.findByQuestion(question.getId());
         return new QuestionResponse(
@@ -458,8 +469,10 @@ public class QuestionService {
                 question.getContent(),
                 question.getCreatedAt(),
                 question.getUpdatedAt(),
-                author.getId(),
-                author.getName(),
+                anonymous ? null : author.getId(),
+                anonymous ? ANONYMOUS_AUTHOR_NAME : author.getName(),
+                anonymous,
+                author.getId().equals(viewer.getId()),
                 votes.upvotes(),
                 votes.downvotes(),
                 votes.userVote(),

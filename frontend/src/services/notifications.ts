@@ -13,9 +13,10 @@ export type NotificationType =
   | 'ANSWER_ON_FOLLOWED_QUESTION'
 
 export interface NotificationActor {
-  id: number
+  id: number | null
   username: string
   profilePicture: string | null
+  anonymous: boolean
 }
 
 export interface NotificationQuestion {

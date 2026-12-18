@@ -8,8 +8,10 @@ export interface Question {
   content: string
   createdAt: string
   updatedAt: string
-  authorId: number
+  authorId: number | null
   authorName: string
+  anonymous: boolean
+  ownedByViewer: boolean
   upvotes: number
   downvotes: number
   userVote: number
@@ -29,6 +31,7 @@ export interface QuestionInput {
   title: string
   content: string
   tags?: string[]
+  anonymous?: boolean
 }
 
 /** Sort order for the question list. */

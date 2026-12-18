@@ -254,6 +254,7 @@ function Notifications({
                   <UserAvatar
                     name={item.actor.username}
                     profilePicture={item.actor.profilePicture}
+                    anonymous={item.actor.anonymous}
                   />
                   <span className="notif-card__body">
                     <span className="notif-card__line">

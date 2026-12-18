@@ -187,10 +187,21 @@ public class NotificationService {
                 ? null
                 : questions.get(notification.getQuestionId());
 
+        // On an anonymous question, the author is masked whenever they act on it
+        // so no notification can link their real identity to the question.
+        boolean hideActor = question != null
+                && question.isAnonymous()
+                && question.getUser().getId().equals(actor.getId());
+        NotificationActorResponse actorResponse = hideActor
+                ? new NotificationActorResponse(
+                        null, QuestionService.ANONYMOUS_AUTHOR_NAME, null, true)
+                : new NotificationActorResponse(
+                        actor.getId(), actor.getName(), actor.getProfilePicture(), false);
+
         return new NotificationResponse(
                 notification.getId(),
                 notification.getType().name(),
-                new NotificationActorResponse(actor.getId(), actor.getName(), actor.getProfilePicture()),
+                actorResponse,
                 notification.getType().actionPhrase(),
                 question == null ? null : new NotificationQuestionResponse(question.getId(), question.getTitle()),
                 notification.getAnswerId(),

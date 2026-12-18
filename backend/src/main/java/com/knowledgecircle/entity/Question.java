@@ -43,6 +43,9 @@ public class Question {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "is_anonymous", nullable = false)
+    private boolean anonymous;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -123,6 +126,14 @@ public class Question {
 
     public void setUser(User user) {
         this.user = user;
+    }
+
+    public boolean isAnonymous() {
+        return anonymous;
+    }
+
+    public void setAnonymous(boolean anonymous) {
+        this.anonymous = anonymous;
     }
 
     public Set<Tag> getTags() {

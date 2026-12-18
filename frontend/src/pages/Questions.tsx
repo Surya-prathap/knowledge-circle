@@ -30,12 +30,13 @@ import AttachmentView from '../components/AttachmentView'
 import CodeTextarea from '../components/CodeTextarea'
 import ContentWithCode from '../components/ContentWithCode'
 import TagPicker, { tagKey } from '../components/TagPicker'
+import UserAvatar from '../components/UserAvatar'
 import { listPopularTags, listTags } from '../services/tags'
 import type { Tag } from '../services/tags'
 import { deleteAttachment, uploadAttachments } from '../services/attachments'
 import type { DraftAttachment } from '../utils/attachments'
 import { formatFileSize, releaseDrafts } from '../utils/attachments'
-import { formatDate, formatShortDate, initials } from '../utils/format'
+import { formatDate, formatShortDate } from '../utils/format'
 import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
 import './Auth.css'
@@ -81,6 +82,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   const [createTags, setCreateTags] = useState<string[]>([])
+  const [anonymous, setAnonymous] = useState(false)
   const [createError, setCreateError, createErrorLeaving] = useAutoDismissMessage()
   const [createSuccess, setCreateSuccess, createSuccessLeaving] = useAutoDismissMessage()
   const [creating, setCreating] = useState(false)
@@ -274,6 +276,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
         title: title.trim(),
         content: content.trim(),
         tags: createTags,
+        anonymous,
       })
 
       let attachmentNote = ''
@@ -291,6 +294,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
           setTitle('')
           setContent('')
           setCreateTags([])
+          setAnonymous(false)
           releaseDrafts(createAttachments)
           setCreateAttachments([])
           setCreateError(`The question was posted, but the attachments were not uploaded. ${message}`)
@@ -303,6 +307,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
       setTitle('')
       setContent('')
       setCreateTags([])
+      setAnonymous(false)
       releaseDrafts(createAttachments)
       setCreateAttachments([])
       setCreateSuccess(`Question posted${attachmentNote}.`)
@@ -519,7 +524,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
     )
   }
 
-  const isOwner = selected !== null && selected.authorId === user.id
+  const isOwner = selected !== null && selected.ownedByViewer
 
   return (
     <div className="q-page">
@@ -571,6 +576,12 @@ function Questions({ user, onLogout }: QuestionsProps) {
             {editing ? (
               <section className="q-panel q-gap">
                 <h2 className="q-panel__title">Edit question</h2>
+                {selected.anonymous && (
+                  <p className="q-anon-note">
+                    <Icon name="eye-off" size={15} />
+                    This question is anonymous. Edits keep it anonymous and hide your identity.
+                  </p>
+                )}
                 <form className="form q-gap-sm" onSubmit={handleEdit} noValidate>
                   {editError && (
                     <p
@@ -692,11 +703,17 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 <article className="q-detail-card">
                   <div className="q-detail-card__top">
                     <div className="q-author">
-                      <span className="avatar" aria-hidden="true">
-                        {initials(selected.authorName)}
-                      </span>
+                      <UserAvatar name={selected.authorName} anonymous={selected.anonymous} />
                       <span className="q-author__text">
-                        <span className="q-author__name">{selected.authorName}</span>
+                        <span className="q-author__name">
+                          {selected.authorName}
+                          {selected.anonymous && (
+                            <span className="q-anon-badge">
+                              <Icon name="eye-off" size={11} />
+                              Anonymous
+                            </span>
+                          )}
+                        </span>
                         <span className="q-author__meta">
                           Asked {formatDate(selected.createdAt)}
                           {selected.updatedAt !== selected.createdAt &&
@@ -785,7 +802,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                 <div className="q-discussion">
                   <Answers
                     questionId={selected.id}
-                    questionOwnerId={selected.authorId}
+                    questionOwnerId={selected.ownedByViewer ? user.id : -1}
                     user={user}
                     focusAnswerId={detailTarget?.answerId ?? null}
                   />
@@ -836,6 +853,12 @@ function Questions({ user, onLogout }: QuestionsProps) {
                               <span className="q-related-row__title">{related.title}</span>
                               <span className="q-related-row__meta">
                                 {related.authorName}
+                                {related.anonymous && (
+                                  <span className="q-anon-badge q-anon-badge--quiet">
+                                    <Icon name="eye-off" size={10} />
+                                    Anonymous
+                                  </span>
+                                )}
                                 <span aria-hidden="true">·</span>
                                 {formatShortDate(related.createdAt)}
                               </span>
@@ -962,6 +985,47 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   uploading={createProgress !== null}
                   progress={createProgress}
                 />
+                <label className={`q-anon-toggle${anonymous ? ' q-anon-toggle--on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={anonymous}
+                    onChange={(event) => setAnonymous(event.target.checked)}
+                    disabled={creating}
+                  />
+                  <span className="q-anon-toggle__text">
+                    <strong>Post Anonymously</strong>
+                    <span>
+                      Your name and avatar will be hidden from everyone. You can still edit
+                      or delete this question.
+                    </span>
+                  </span>
+                </label>
+                {anonymous && (
+                  <div className="q-anon-preview" aria-label="Anonymous question preview">
+                    <span className="q-anon-preview__label">
+                      <Icon name="eye-off" size={12} />
+                      Preview
+                    </span>
+                    <div className="q-anon-preview__card">
+                      <div className="q-author q-author--compact">
+                        <UserAvatar name="Anonymous User" anonymous size="sm" />
+                        <span className="q-author__name">Anonymous User</span>
+                        <span className="q-anon-badge">
+                          <Icon name="eye-off" size={11} />
+                          Anonymous
+                        </span>
+                      </div>
+                      <p className="q-anon-preview__title">
+                        {title.trim() || 'Your question title'}
+                      </p>
+                      <p className="q-anon-preview__content">
+                        {content.trim()
+                          ? preview(content)
+                          : 'Your question content will appear here.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <button className="btn btn--accent q-self-start" type="submit" disabled={creating}>
                   <Icon name="plus" size={16} />
                   {creating ? 'Posting...' : 'Post question'}
@@ -1211,10 +1275,18 @@ function Questions({ user, onLogout }: QuestionsProps) {
                       )}
                       <div className="q-item__foot">
                         <div className="q-author q-author--compact">
-                          <span className="avatar avatar--sm" aria-hidden="true">
-                            {initials(question.authorName)}
-                          </span>
+                          <UserAvatar
+                            name={question.authorName}
+                            anonymous={question.anonymous}
+                            size="sm"
+                          />
                           <span className="q-author__name">{question.authorName}</span>
+                          {question.anonymous && (
+                            <span className="q-anon-badge q-anon-badge--quiet">
+                              <Icon name="eye-off" size={10} />
+                              Anonymous
+                            </span>
+                          )}
                           <span className="q-dot" aria-hidden="true">
                             ·
                           </span>

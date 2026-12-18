@@ -601,6 +601,13 @@ select.field-input {
   border-color: var(--navy-800);
 }
 
+.avatar--anonymous {
+  color: var(--text-muted);
+  background-color: var(--surface-sunken);
+  border-color: var(--border-strong);
+  text-transform: none;
+}
+
 /* ---------- Shared: badges ---------- */
 .badge {
   display: inline-flex;

@@ -183,6 +183,7 @@ function NotificationBell({
                     <UserAvatar
                       name={item.actor.username}
                       profilePicture={item.actor.profilePicture}
+                      anonymous={item.actor.anonymous}
                     />
                     <span className="notif-row__body">
                       <span className="notif-row__text">
