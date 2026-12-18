@@ -24,6 +24,8 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
 import AttachmentField from '../components/AttachmentField'
 import AttachmentView from '../components/AttachmentView'
+import CodeTextarea from '../components/CodeTextarea'
+import ContentWithCode from '../components/ContentWithCode'
 import { deleteAttachment, uploadAttachments } from '../services/attachments'
 import type { DraftAttachment } from '../utils/attachments'
 import { formatFileSize, releaseDrafts } from '../utils/attachments'
@@ -478,7 +480,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                     <label className="field-label" htmlFor="edit-content">
                       Content
                     </label>
-                    <textarea
+                    <CodeTextarea
                       id="edit-content"
                       className="field-input q-textarea"
                       rows={6}
@@ -600,7 +602,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   </div>
 
                   <h1 className="q-detail-title">{selected.title}</h1>
-                  <p className="q-detail-content">{selected.content}</p>
+                  <ContentWithCode content={selected.content} className="q-detail-content" />
 
                   {selected.attachments.length > 0 && (
                     <AttachmentView questionId={selected.id} attachments={selected.attachments} />
@@ -783,7 +785,7 @@ function Questions({ user, onLogout }: QuestionsProps) {
                   <label className="field-label" htmlFor="question-content">
                     Content
                   </label>
-                  <textarea
+                  <CodeTextarea
                     id="question-content"
                     className="field-input q-textarea"
                     rows={4}

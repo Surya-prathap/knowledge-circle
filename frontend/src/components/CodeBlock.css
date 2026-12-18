@@ -1,0 +1,171 @@
+/* CodeBlock component styles. Scoped under .codeblock. */
+
+.codeblock {
+  margin: 12px 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--navy-950);
+  border: 1px solid var(--navy-800);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.codeblock__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px 7px 14px;
+  background-color: var(--navy-900);
+  border-bottom: 1px solid var(--navy-800);
+}
+
+.codeblock__lang {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b9c4d4;
+}
+
+.codeblock__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #dbe3ee;
+  background-color: transparent;
+  border: 1px solid var(--navy-700);
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    color 0.16s var(--ease),
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease);
+}
+
+.codeblock__copy:hover {
+  color: #ffffff;
+  background-color: var(--navy-700);
+  border-color: var(--navy-600);
+}
+
+.codeblock__copy:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 1px;
+}
+
+.codeblock__copy--done {
+  color: #b4e5c7;
+  border-color: var(--teal-500);
+}
+
+.codeblock__pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: #e6edf5;
+  background-color: transparent;
+  tab-size: 2;
+  -webkit-overflow-scrolling: touch;
+}
+
+.codeblock__pre:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: -2px;
+}
+
+.codeblock__code {
+  display: block;
+  min-width: max-content;
+  font-family: inherit;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.codeblock__note {
+  margin: 0;
+  padding: 8px 14px 10px;
+  font-size: 0.74rem;
+  color: #f3c2bb;
+  background-color: var(--navy-900);
+  border-top: 1px solid var(--navy-800);
+}
+
+/* Prism tokens, scoped to the component. */
+.codeblock .token.comment,
+.codeblock .token.prolog,
+.codeblock .token.doctype,
+.codeblock .token.cdata {
+  color: #8b97a8;
+  font-style: italic;
+}
+
+.codeblock .token.punctuation {
+  color: #c5cdd9;
+}
+
+.codeblock .token.keyword,
+.codeblock .token.atrule,
+.codeblock .token.rule,
+.codeblock .token.important,
+.codeblock .token.deleted {
+  color: #f0a58f;
+}
+
+.codeblock .token.string,
+.codeblock .token.char,
+.codeblock .token.attr-value,
+.codeblock .token.regex,
+.codeblock .token.inserted {
+  color: #a8d5b5;
+}
+
+.codeblock .token.number,
+.codeblock .token.boolean,
+.codeblock .token.constant,
+.codeblock .token.symbol,
+.codeblock .token.attr-name,
+.codeblock .token.builtin {
+  color: #e6c07b;
+}
+
+.codeblock .token.function,
+.codeblock .token.class-name,
+.codeblock .token.property,
+.codeblock .token.tag,
+.codeblock .token.selector,
+.codeblock .token.operator,
+.codeblock .token.entity,
+.codeblock .token.url {
+  color: #9ecbff;
+}
+
+.codeblock .token.tag .token.punctuation {
+  color: #f0a58f;
+}
+
+@media (max-width: 600px) {
+  .codeblock {
+    border-radius: var(--radius-sm);
+  }
+
+  .codeblock__pre {
+    padding: 12px;
+    font-size: 0.78rem;
+  }
+
+  .codeblock__bar {
+    padding: 6px 8px 6px 12px;
+  }
+}

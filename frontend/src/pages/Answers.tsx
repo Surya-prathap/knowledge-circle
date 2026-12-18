@@ -15,6 +15,8 @@ import type { VoteSummary } from '../services/votes'
 import VoteButtons from './VoteButtons'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
+import CodeTextarea from '../components/CodeTextarea'
+import ContentWithCode from '../components/ContentWithCode'
 import { formatDate, initials } from '../utils/format'
 import { useAutoDismissMessage } from '../utils/useAutoDismissMessage'
 import './Questions.css'
@@ -291,7 +293,7 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
                     <label className="field-label" htmlFor={`answer-edit-${answer.id}`}>
                       Edit answer
                     </label>
-                    <textarea
+                    <CodeTextarea
                       id={`answer-edit-${answer.id}`}
                       className="field-input q-textarea"
                       rows={4}
@@ -337,7 +339,7 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
                     )}
                   </div>
 
-                  <p className="ans-body">{answer.content}</p>
+                  <ContentWithCode content={answer.content} className="ans-body" />
 
                   <div className="ans-foot">
                     <VoteButtons
@@ -425,7 +427,7 @@ function Answers({ questionId, questionOwnerId, user }: AnswersProps) {
             <label className="field-label" htmlFor="answer-content">
               Answer
             </label>
-            <textarea
+            <CodeTextarea
               id="answer-content"
               className="field-input q-textarea"
               rows={4}

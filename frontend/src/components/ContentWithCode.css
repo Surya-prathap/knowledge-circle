@@ -1,0 +1,6 @@
+/* Text blocks in ContentWithCode. Code blocks use CodeBlock.css. */
+
+.content-with-code__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

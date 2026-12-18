@@ -1,0 +1,73 @@
+/* CodeTextarea component styles. Scoped under .code-textarea. */
+
+.code-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.code-textarea__input {
+  width: 100%;
+}
+
+.code-textarea__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.code-textarea__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.code-textarea__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.code-textarea__label {
+  font-size: 0.7rem;
+}
+
+.code-textarea__select {
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 0.85rem;
+}
+
+.code-textarea__code {
+  min-height: 96px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.code-textarea__error {
+  margin: 0;
+}
+
+.code-textarea__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .code-textarea__panel {
+    padding: 10px;
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Attachment } from '../services/attachments'
 import { fetchAttachmentBlob } from '../services/attachments'
 import { formatFileSize } from '../utils/attachments'
@@ -60,8 +61,13 @@ function AttachmentView({ questionId, attachments }: AttachmentViewProps) {
       if (event.key === 'Escape') setPreview(null)
     }
 
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
   }, [preview])
 
   async function handlePdf(attachment: Attachment, action: 'open' | 'download') {
@@ -170,39 +176,42 @@ function AttachmentView({ questionId, attachments }: AttachmentViewProps) {
         </ul>
       )}
 
-      {preview && imageUrls[preview.id] && (
-        <div
-          className="att-preview"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Preview of ${preview.originalFilename}`}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setPreview(null)
-          }}
-        >
-          <div className="att-preview__dialog">
-            <div className="att-preview__bar">
-              <span className="att-preview__name" title={preview.originalFilename}>
-                {preview.originalFilename}
-              </span>
-              <button
-                type="button"
-                className="att-preview__close"
-                onClick={() => setPreview(null)}
-                aria-label="Close preview"
-                title="Close preview"
-              >
-                <Icon name="close" size={18} />
-              </button>
+      {preview &&
+        imageUrls[preview.id] &&
+        createPortal(
+          <div
+            className="att-preview"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview of ${preview.originalFilename}`}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setPreview(null)
+            }}
+          >
+            <div className="att-preview__dialog">
+              <div className="att-preview__bar">
+                <span className="att-preview__name" title={preview.originalFilename}>
+                  {preview.originalFilename}
+                </span>
+                <button
+                  type="button"
+                  className="att-preview__close"
+                  onClick={() => setPreview(null)}
+                  aria-label="Close preview"
+                  title="Close preview"
+                >
+                  <Icon name="close" size={18} />
+                </button>
+              </div>
+              <img
+                className="att-preview__img"
+                src={imageUrls[preview.id]}
+                alt={preview.originalFilename}
+              />
             </div>
-            <img
-              className="att-preview__img"
-              src={imageUrls[preview.id]}
-              alt={preview.originalFilename}
-            />
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
